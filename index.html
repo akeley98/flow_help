@@ -1455,6 +1455,11 @@ const SCHEDULES = {
   const xMark = el('circle', { r: 6, fill: 'var(--ink)', stroke: 'var(--panel)', 'stroke-width': 2 });
   const gArrow = el('g', {});
   const probe = el('circle', { r: 7, fill: 'var(--panel)', stroke: 'var(--ink)', 'stroke-width': 2, class: 'hit' });
+  // shown for small t, where 13 evenly spaced values approximate the integral poorly
+  const warnG = el('g', { role: 'note' });
+  el('rect', { x: (X0 + X1) / 2 - 122, y: B + 30, width: 244, height: 36, rx: 4, fill: 'var(--warn-bg)', stroke: 'var(--warn-rule)', 'stroke-width': 1 }, warnG);
+  txt((X0 + X1) / 2, B + 45, 'Note: demo velocity has high', { 'text-anchor': 'middle', fill: 'var(--c-t)', 'font-weight': 600 }, warnG);
+  txt((X0 + X1) / 2, B + 59, 'discretization error for t near 0', { 'text-anchor': 'middle', fill: 'var(--c-t)', 'font-weight': 600 }, warnG);
 
   const read = document.getElementById('probe-read');
   read.style.whiteSpace = 'pre-wrap';
@@ -1528,6 +1533,7 @@ const SCHEDULES = {
     bracketVal.textContent = xMode ? `E[x | z_t = z] ≈ ${state.xDisc.toFixed(2)}` : `E[v_t | z_t = z] = v(z, t) ≈ ${state.vDisc.toFixed(2)}`;
     bracketVal.style.fill = xMode ? 'var(--c-x)' : 'var(--c-z)';
     drawXView(xMode);
+    warnG.style.display = pt.t < 0.25 ? '' : 'none';
     paint();
     const sel = active !== null ? state.list[active] : null;
     read.textContent = `probe: t = ${pt.t.toFixed(2)}, z = ${pt.z.toFixed(2)}\n` +
