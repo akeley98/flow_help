@@ -162,6 +162,9 @@
   #probe { width: 100%; min-width: 640px; height: auto; display: block; }
   #claim { width: 100%; min-width: 520px; height: auto; display: block; }
   .claim-controls { max-width: 560px; }
+  #euler { width: 100%; min-width: 520px; height: auto; display: block; }
+  .skip-note { margin: 0; padding: 10px 14px; border: 1px dashed var(--rule); border-radius: 6px; color: var(--muted); max-width: 72ch; }
+  .skip-note b { color: var(--ink); }
   #probe .row { cursor: default; outline: none; }
   #probe .hit { cursor: crosshair; touch-action: none; }
   .probe-side { max-width: 72ch; }
@@ -583,6 +586,77 @@
           <summary>2. If generation started from \(y(1) \sim \mathcal{N}(0, 4I)\) instead, would \(y(0)\) still be distributed like \(p_{\text{data}}\)?</summary>
           <div class="ans"><p>The claim gives no such guarantee. It needs the starting cloud to be \(p_1 = \mathcal{N}(0, I)\), the cloud the field was built from. Start from a different cloud and, in general, you end at a different one.</p></div>
         </details>
+      </section>
+    </article>
+
+    <!-- ============ BOARD 6 ============ -->
+    <article class="board" id="b6" data-n="6" data-label="6 · Euler's method">
+      <div>
+        <p class="eyebrow">Board 6 · Part 2: the marginal velocity field</p>
+        <h2>Solving the ODE in steps: Euler's method</h2>
+      </div>
+
+      <p class="skip-note"><b>Skippable.</b> If you already know Euler's method for ODEs, nothing on this board is new. Later boards only use the term "number of steps \(K\)".</p>
+
+      <div class="hero-eq">
+        <div class="eq">\[ \class{sym-z}{y}(t - h) \;\approx\; \class{sym-z}{y}(t) - h\, v\big(\class{sym-z}{y}(t),\, \class{sym-t}{t}\big) \]</div>
+        <p class="src-note">One step backwards in time, of size \(h\): move in a straight line along the velocity at the start of the step.</p>
+      </div>
+
+      <section>
+        <h3>The method</h3>
+        <div class="prose">
+          <p>Board 5's claim needs the exact solution of \(\frac{d}{dt}y = v(y,t)\) from \(t = 1\) back to \(t = 0\). For a general field there is no formula for it, so it is approximated: split \([0,1]\) into \(K\) steps of size \(h = 1/K\), and on each step pretend the velocity stays what it was at the start.</p>
+<pre class="code">y ← draw from N(0, I)             # start at t = 1
+for k = 0, 1, …, K−1:
+    t ← 1 − k·h
+    y ← y − h · v(y, t)           # one evaluation of the field
+return y                          # approximately a sample from p_data</pre>
+          <p>Each step evaluates \(v\) once. In practice \(v\) is a large neural network (Part 3), so the cost of generating a sample is about \(K\) network evaluations. Papers report this as NFE, the number of function evaluations.</p>
+          <p>The last step evaluates \(v\) at \(t = h\), never at \(t = 0\), where \(v\) can be badly behaved (the uniqueness aside on Board 3).</p>
+        </div>
+      </section>
+
+      <section>
+        <h3>See the error with \(d = 1\)</h3>
+        <div class="probe-wrap">
+          <svg id="euler" viewBox="0 0 600 340" role="img" aria-label="Euler approximations with a chosen number of steps, drawn as polylines from noise at t equals 1 to t equals 0 next to the exact ODE solutions, with a histogram of 1500 final samples against the data density"></svg>
+        </div>
+        <div class="demo-controls claim-controls">
+          <label for="eu-k">steps \(K\) <input id="eu-k" type="range" min="1" max="40" step="1" value="4"><span class="tval" id="eu-kval">4</span></label>
+        </div>
+        <p class="readout" id="eu-read"></p>
+        <p><span class="sym-z">Purple polylines</span>: Euler with \(K\) steps, one corner per step. <b>Faint grey curves</b>: the exact solutions from the same starting noise. <span class="sym-t">Amber bars</span> left of \(t = 0\): where 1,500 Euler samples end up; <b>dashed outline</b>: \(p_{\text{data}}\). The field is the exact marginal field for the same two-cluster data as Boards 4 and 5, so all of the error here comes from taking finite steps.</p>
+      </section>
+
+      <section>
+        <h3>How the error behaves</h3>
+        <ul class="habits">
+          <li><b>First order</b><span>For a smooth field, the error at \(t = 0\) shrinks roughly in proportion to \(h = 1/K\): ten times the steps, about a tenth of the error. The readout shows this.</span></li>
+          <li><b>Where it comes from</b><span>Each step follows a straight line, so it cuts corners wherever the exact solution bends.</span></li>
+          <li><b>Better solvers</b><span>Higher-order methods such as Heun's method or Runge–Kutta evaluate \(v\) a few times per step and reach the same accuracy with fewer evaluations in total. Generation software usually offers several.</span></li>
+          <li><b>A second error source</b><span>Once \(v\) is replaced by a learned approximation (Part 3), its own error adds to the step error. More steps cannot remove that part.</span></li>
+        </ul>
+      </section>
+
+      <section>
+        <h3>Check yourself</h3>
+        <details class="q">
+          <summary>1. To generate one sample (one run of the sampler above, starting from one noise draw \(y(1) = \epsilon\)), how many evaluations of \(v\) does Euler with \(K = 50\) use?</summary>
+          <div class="ans"><p>50, one per step. Generating 1,000 samples this way takes 50,000 evaluations.</p></div>
+        </details>
+        <details class="q">
+          <summary>2. In the demo, compare \(K = 10\) with \(K = 20\). Does the error behave as first order predicts?</summary>
+          <div class="ans"><p>Doubling \(K\) should roughly halve the average distance to the exact result; the readout shows close to that.</p></div>
+        </details>
+      </section>
+
+      <section>
+        <h3>Sources for this board</h3>
+        <ol class="refs">
+          <li><span class="tag">background</span> Any numerical-analysis text on initial value problems, e.g. Burden &amp; Faires, <em>Numerical Analysis</em>: Euler's method, its first-order error, and Runge–Kutta methods.</li>
+          <li><span class="tag">in flow matching</span> Lipman et al., ICLR 2023. <a href="https://arxiv.org/abs/2210.02747" target="_blank" rel="noopener">arXiv:2210.02747</a>. Samples by solving the ODE numerically and reports NFE.</li>
+        </ol>
       </section>
     </article>
 
@@ -1253,6 +1327,91 @@ const SCHEDULES = {
   slider.addEventListener('input', () => { stop(); draw(); });
   linesBox.addEventListener('change', draw);
   odeBox.addEventListener('change', draw);
+  draw();
+})();
+// ---------- board 6: Euler's method, d = 1 ----------
+(function () {
+  const svg = document.getElementById('euler');
+  if (!svg) return;
+  const el = svgEl(svg);
+  const r = makeRng(47);
+  const MU = [-1.8, 1.8], S = 0.5, S2 = S * S;
+  const phi = u => Math.exp(-u * u / 2) / Math.sqrt(2 * Math.PI);
+  const pdata = z => MU.reduce((s, m) => s + 0.5 * phi((z - m) / S) / S, 0);
+  function vfield(z, t) {
+    const tt = Math.max(t, 1e-4), a = 1 - tt, b = tt, vk = a * a * S2 + b * b;
+    let num = 0, den = 0;
+    for (const m of MU) { const w = Math.exp(-((z - a * m) ** 2) / (2 * vk)); num += w * (m + (a * S2 / vk) * (z - a * m)); den += w; }
+    return (z - num / den) / tt;
+  }
+  const N = 1500, SHOWN = 30, FINE = 200;
+  const starts = Array.from({ length: N }, () => r.gauss());
+  function rk4(z0, keep) {
+    let z = z0; const h = -1 / FINE, pts = keep ? [z] : null;
+    for (let k = 0; k < FINE; k++) {
+      const t = 1 + k * h;
+      const k1 = vfield(z, t), k2 = vfield(z + h / 2 * k1, t + h / 2), k3 = vfield(z + h / 2 * k2, t + h / 2), k4 = vfield(z + h * k3, t + h);
+      z += h / 6 * (k1 + 2 * k2 + 2 * k3 + k4); if (keep) pts.push(z);
+    }
+    return keep ? pts : z;
+  }
+  const exactPaths = starts.slice(0, SHOWN).map(z => rk4(z, true));
+  const exactEnds = starts.map(z => rk4(z, false));
+  function euler(z0, K, keep) {
+    let z = z0; const h = 1 / K, pts = keep ? [z] : null;
+    for (let k = 0; k < K; k++) { z -= h * vfield(z, 1 - k * h); if (keep) pts.push(z); }
+    return keep ? pts : z;
+  }
+
+  const L = 100, R = 580, T = 14, B = 300, ZMAX = 3.8, HW = 80;
+  const X = t => L + (R - L) * t, Y = z => T + (B - T) * (ZMAX - z) / (2 * ZMAX);
+  const lab = (x, y, s, anchor, col) => { el('text', { x, y, 'text-anchor': anchor || 'middle', 'font-size': 11, fill: col || 'var(--muted)', 'font-family': 'var(--f-mono)' }).textContent = s; };
+  el('line', { x1: L, x2: R, y1: Y(0), y2: Y(0), stroke: 'var(--rule)', 'stroke-width': 1 });
+  el('line', { x1: L, x2: L, y1: T, y2: B, stroke: 'var(--c-x)', 'stroke-width': 1.2 });
+  el('line', { x1: R, x2: R, y1: T, y2: B, stroke: 'var(--c-eps)', 'stroke-width': 1.2 });
+  lab(L, B + 16, 't = 0'); lab(R, B + 16, 't = 1'); lab((L + R) / 2, B + 16, '← generation runs this way');
+  lab(R - 4, T + 10, 'noise', 'end', 'var(--c-eps)');
+
+  const defs = el('defs', {});
+  const cp = el('clipPath', { id: 'euler-clip' }, defs);
+  el('rect', { x: L, y: T, width: R - L, height: B - T }, cp);
+  const gExact = el('g', { fill: 'none', stroke: 'var(--muted)', 'stroke-width': 1, opacity: 0.45, 'clip-path': 'url(#euler-clip)' });
+  exactPaths.forEach(pts => el('path', { d: pts.map((z, k) => (k ? 'L' : 'M') + X(1 - k / FINE).toFixed(1) + ' ' + Y(z).toFixed(1)).join('') }, gExact));
+  const gEuler = el('g', { fill: 'none', stroke: 'var(--c-z)', 'stroke-width': 1.4, opacity: 0.85, 'clip-path': 'url(#euler-clip)' });
+  const eulerPaths = exactPaths.map(() => el('path', {}, gEuler));
+  const gKnots = el('g', { fill: 'var(--c-z)', 'clip-path': 'url(#euler-clip)' });
+
+  const BINS = 50, BW = 2 * ZMAX / BINS, DPEAK = pdata(1.8);
+  const hist = el('path', { fill: 'var(--c-t)', 'fill-opacity': 0.6 });
+  const zs = []; for (let z = -ZMAX; z <= ZMAX + 1e-9; z += 0.03) zs.push(z);
+  el('path', { d: zs.map((z, i) => (i ? 'L' : 'M') + (L - HW * pdata(z) / DPEAK).toFixed(1) + ' ' + Y(z).toFixed(1)).join(''), fill: 'none', stroke: 'var(--ink)', 'stroke-width': 1.3, 'stroke-dasharray': '4 3' });
+  lab(L - 4, T + 10, 'p_data', 'end', 'var(--ink)');
+
+  const slider = document.getElementById('eu-k'), kval = document.getElementById('eu-kval'), read = document.getElementById('eu-read');
+  read.style.whiteSpace = 'pre-wrap';
+  function draw() {
+    const K = Number(slider.value);
+    kval.textContent = String(K);
+    while (gKnots.firstChild) gKnots.removeChild(gKnots.firstChild);
+    eulerPaths.forEach((p, i) => {
+      const pts = euler(starts[i], K, true);
+      p.setAttribute('d', pts.map((z, k) => (k ? 'L' : 'M') + X(1 - k / K).toFixed(1) + ' ' + Y(z).toFixed(1)).join(''));
+      if (K <= 12) pts.forEach((z, k) => el('circle', { cx: X(1 - k / K), cy: Y(z), r: 1.7 }, gKnots));
+    });
+    const ends = starts.map(z => euler(z, K, false));
+    const counts = new Array(BINS).fill(0);
+    ends.forEach(z => { const i = Math.floor((z + ZMAX) / BW); if (i >= 0 && i < BINS) counts[i]++; });
+    let d = '';
+    counts.forEach((c, i) => {
+      const w = Math.min(HW * 1.2, HW * (c / (N * BW)) / DPEAK);   // capped so a spike stays on the canvas
+      d += `M${L} ${Y(-ZMAX + (i + 1) * BW)}H${(L - w).toFixed(1)}V${Y(-ZMAX + i * BW)}H${L}Z`;
+    });
+    hist.setAttribute('d', d);
+    const err = ends.reduce((s, z, i) => s + Math.abs(z - exactEnds[i]), 0) / N;
+    read.textContent = `K = ${K}: ${K} evaluation${K === 1 ? '' : 's'} of v per sample, step size h = ${(1 / K).toFixed(3)}\n` +
+      `average distance from the exact solution at t = 0: ${err.toFixed(3)}`;
+  }
+  slider.addEventListener('input', draw);
   draw();
 })();
 </script>
