@@ -165,6 +165,12 @@
   #probe { width: 100%; min-width: 640px; height: auto; display: block; }
   #claim { width: 100%; min-width: 520px; height: auto; display: block; }
   .claim-controls { max-width: 560px; }
+  #shed { width: 100%; max-width: 360px; height: auto; display: block; background: var(--bg); border-radius: 4px; }
+  .preset-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .preset-grid button { font: 0.78rem var(--f-mono); padding: 6px 8px; border: 1px solid var(--rule); border-radius: 4px; background: var(--bg); color: var(--ink); cursor: pointer; text-align: left; }
+  .preset-grid button[aria-pressed="true"] { border-color: var(--ink); background: var(--soft); font-weight: 600; }
+  .preset-grid button:focus-visible { outline: 2px solid var(--c-z); outline-offset: 2px; }
+  .shed-table td { font-family: var(--f-mono); font-size: 0.82rem; font-variant-numeric: tabular-nums; }
   .loss-plot { width: 100%; min-width: 520px; height: auto; aspect-ratio: 3; display: block; }
   #euler { width: 100%; min-width: 520px; height: auto; display: block; }
   .skip-note { margin: 0; padding: 10px 14px; border: 1px dashed var(--rule); border-radius: 6px; color: var(--muted); max-width: 72ch; }
@@ -934,6 +940,31 @@ return y                          # approximately a sample from p_data</pre>
       </section>
 
       <section>
+        <h3>Inspecting a watershed in detail</h3>
+        <div class="prose">
+          <p>Take the simplest data with a watershed: \(d = 1\), linear schedule, and two equally likely data points \(x = +1\) and \(x = -1\). The watershed is \(z = 0\). Through any point \((z, t)\) pass exactly two curves, one from each data point, and each needs its own noise \(\epsilon = (z - (1-t)\,x)/t\). Since \(p_{\text{data}}\) is the same for both, each curve's weight is proportional to \(\varphi(\epsilon)\).</p>
+          <p>Near \(t = 0\), both curves need enormous noise, far out in the Gaussian's tails, so both weights are tiny. But the weights are divided by their total, so only their <b>ratio</b> matters, and the Gaussian's tail falls off so fast that a moderate difference in the noise needed becomes an overwhelming ratio:
+          \[ \frac{w(+1)}{w(-1)} = \frac{\varphi(\epsilon_{+})}{\varphi(\epsilon_{-})} = e^{(\epsilon_{-}^2 - \epsilon_{+}^2)/2} = \exp\!\Big(\frac{2\,(1-t)\,z}{t^2}\Big). \]
+          The \(t^2\) in the denominator is what makes small \(t\) special: the same \(z = 0.1\) gives a ratio of about 1.5 at \(t = 0.5\), but about \(10^{860}\) at \(t = 0.01\).</p>
+        </div>
+        <div class="demo">
+          <svg id="shed" viewBox="0 0 360 300" role="img" aria-label="Two data points at plus and minus one, the two straight curves through a chosen preset point, drawn with thickness by weight, and the weighted average of the data points marked on the t equals 0 axis"></svg>
+          <div class="demo-side">
+            <div class="preset-grid" id="shed-presets" role="group" aria-label="Preset points"></div>
+            <p>Click a preset (or a dot on the plot). Curves are drawn thicker the more weight they get; the dark dot on the left axis is \(\mathbb{E}[x \mid z_t = z]\). The noise the curves need is usually far off the chart, so the table below carries the numbers.</p>
+          </div>
+        </div>
+        <div class="tablewrap">
+          <table class="types3 shed-table">
+            <thead><tr><th>curve from</th><th>noise it needs, \(\epsilon\)</th><th>\(\varphi(\epsilon)\)</th><th>weight, normalized</th><th>weight × \(x\)</th></tr></thead>
+            <tbody id="shed-body"></tbody>
+          </table>
+        </div>
+        <p class="readout" id="shed-read"></p>
+        <p>Compare \(t = 0.01\), \(z = \pm 0.1\): moving the point by 0.2 across the watershed flips \(\mathbb{E}[x \mid z_t = z]\) from about \(-1\) to about \(+1\), and the velocity \(v = (z - \mathbb{E}[x \mid z_t = z])/t\) from about \(+90\) to about \(-90\). At \(t = 0.5\) the same move changes \(\mathbb{E}[x \mid z_t = z]\) only from \(-0.2\) to \(+0.2\). A network has to reproduce the sharp version of that switch near \(t = 0\), which is the difficulty described above.</p>
+      </section>
+
+      <section>
         <h3>Four practical lessons</h3>
         <ul class="habits">
           <li><b>Capacity matters</b><span>The smaller network rounds the jumps more, and loses the most where there are many separate pieces (8 clusters: 91% → 80%; checkerboard: 87% → 72%).</span></li>
@@ -946,15 +977,11 @@ return y                          # approximately a sample from p_data</pre>
       <section>
         <h3>Check yourself</h3>
         <details class="q">
-          <summary>1. \(d = 1\), linear schedule, two data points \(x = \pm 1\), \(t = 0.01\). Roughly what is \(v\) at \(z = 0.1\), and at \(z = -0.1\)?</summary>
-          <div class="ans"><p>At \(z = 0.1\) the weights sit almost entirely on \(x = +1\) (it is nearer to \((1-t)x\)), so \(v \approx (0.1 - 1)/0.01 = -90\). At \(z = -0.1\), by symmetry, \(v \approx +90\). The field jumps by about 180 across a gap of width 0.2. That is the near-discontinuity a smooth network has to imitate.</p></div>
-        </details>
-        <details class="q">
-          <summary>2. The loss barely separates good and bad models here. Why does training still work?</summary>
+          <summary>1. The loss barely separates good and bad models here. Why does training still work?</summary>
           <div class="ans"><p>Board 7: \(\mathcal{L}_{\text{CFM}} = \mathcal{L}_{\text{FM}} + C\). The gradient only sees the \(\mathcal{L}_{\text{FM}}\) part, because \(C\) is constant in \(\theta\). Training is still pushed toward \(v\), even though the printed number is mostly \(C\).</p></div>
         </details>
         <details class="q">
-          <summary>3. Which error would you attack first on the spiral, and how?</summary>
+          <summary>2. Which error would you attack first on the spiral, and how?</summary>
           <div class="ans"><p>Model error: past \(K = 60\), more steps no longer help. Options: a wider or deeper network, more training steps, or smaller parameter updates late in training. Changing the sampler would not help.</p></div>
         </details>
       </section>
@@ -2160,4 +2187,79 @@ window.FlowLab = (function () {
 
 FlowLab.mount({ prefix: 'lab8', boardId: 'b8', dataset: 'moons', width: 64, depth: 3, lr: 2e-3, batch: 128, maxSteps: 3000, K: 20 });
 FlowLab.mount({ prefix: 'lab9', boardId: 'b9', dataset: 'gauss8', width: 64, depth: 3, lr: 2e-3, batch: 128, maxSteps: 3000, K: 20, score: true });
+// ---------- board 9: a watershed in detail (two data points, preset probes) ----------
+(function () {
+  const svg = document.getElementById('shed');
+  if (!svg) return;
+  const el = svgEl(svg);
+  const PRESETS = [[0.5, 0.1], [0.5, -0.1], [0.25, 0.1], [0.25, -0.1], [0.1, 0.1], [0.1, -0.1], [0.01, 0.1], [0.01, -0.1], [0.01, 0]];
+  const XS = [1, -1], LN10 = Math.log(10), LOG_NORM = -0.5 * Math.log(2 * Math.PI);
+  const L = 34, R = 340, T = 14, B = 270, ZMAX = 1.6;
+  const X = t => L + (R - L) * t, Y = z => T + (B - T) * (ZMAX - z) / (2 * ZMAX);
+  const lab = (x, y, s, anchor, col) => { el('text', { x, y, 'text-anchor': anchor || 'middle', 'font-size': 11, fill: col || 'var(--muted)', 'font-family': 'var(--f-mono)' }).textContent = s; };
+  el('line', { x1: L, x2: R, y1: Y(0), y2: Y(0), stroke: 'var(--rule)', 'stroke-width': 1, 'stroke-dasharray': '4 3' });
+  el('line', { x1: L, x2: L, y1: T, y2: B, stroke: 'var(--c-x)', 'stroke-width': 1.2 });
+  el('line', { x1: R, x2: R, y1: T, y2: B, stroke: 'var(--c-eps)', 'stroke-width': 1.2 });
+  lab(L, B + 16, 't = 0'); lab(R, B + 16, 't = 1'); lab((L + R) / 2, B + 16, 't →');
+  lab(R - 4, Y(0) - 5, 'watershed z = 0', 'end');
+  [1, -1].forEach(x => lab(L - 5, Y(x) + 4, (x > 0 ? '+' : '−') + '1', 'end', 'var(--c-x)'));
+  const defs = el('defs', {});
+  const cp = el('clipPath', { id: 'shed-clip' }, defs);
+  el('rect', { x: L, y: T, width: R - L, height: B - T }, cp);
+  const lines = XS.map(() => el('line', { stroke: 'var(--c-z)', 'stroke-linecap': 'round', 'clip-path': 'url(#shed-clip)' }));
+  XS.forEach(x => el('circle', { cx: L, cy: Y(x), r: 5, fill: 'var(--c-x)' }));
+  const dots = PRESETS.map((p, i) => {
+    const c = el('circle', { cx: X(p[0]), cy: Y(p[1]), r: 4, fill: 'var(--muted)', style: 'cursor: pointer' });
+    c.addEventListener('click', () => select(i));
+    return c;
+  });
+  const probe = el('circle', { r: 6.5, fill: 'var(--panel)', stroke: 'var(--ink)', 'stroke-width': 2 });
+  const mark = el('circle', { r: 6, fill: 'var(--ink)', stroke: 'var(--panel)', 'stroke-width': 2 });
+
+  const grid = document.getElementById('shed-presets'), body = document.getElementById('shed-body'), read = document.getElementById('shed-read');
+  read.style.whiteSpace = 'pre-wrap';
+  const sgn = v => (v > 0 ? '+' : v < 0 ? '−' : ' ') + Math.abs(v).toFixed(2);
+  const buttons = PRESETS.map((p, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = `t = ${p[0].toFixed(2)}, z = ${sgn(p[1])}`;
+    b.addEventListener('click', () => select(i));
+    grid.appendChild(b);
+    return b;
+  });
+  // numbers too small for floating point are shown as powers of ten, from their logarithms
+  const pow10 = l10 => l10 > -4 ? Math.pow(10, l10).toPrecision(3) : `10<sup>${l10.toFixed(1)}</sup>`;
+  const pct = l10 => l10 > -4 ? (100 * Math.pow(10, l10)).toFixed(l10 > -1 ? 1 : 3) + '%' : `10<sup>${(l10 + 2).toFixed(1)}</sup> %`;
+
+  function select(i) {
+    const [t, z] = PRESETS[i], a = 1 - t;
+    buttons.forEach((b, k) => b.setAttribute('aria-pressed', String(k === i)));
+    dots.forEach((d, k) => { d.style.fill = k === i ? 'var(--ink)' : 'var(--muted)'; });
+    const rows = XS.map(x => {
+      const e = (z - a * x) / t, lnPhi = LOG_NORM - e * e / 2;
+      return { x, e, lnPhi };
+    });
+    const m = Math.max(rows[0].lnPhi, rows[1].lnPhi);
+    const lnSum = m + Math.log(rows.reduce((s, r) => s + Math.exp(r.lnPhi - m), 0));
+    rows.forEach(r => { r.lnW = r.lnPhi - lnSum; r.w = Math.exp(r.lnW); });
+    const ex = rows.reduce((s, r) => s + r.w * r.x, 0), v = (z - ex) / t;
+    const wmax = Math.max(rows[0].w, rows[1].w);
+    rows.forEach((r, k) => {
+      lines[k].setAttribute('x1', L); lines[k].setAttribute('y1', Y(r.x));
+      lines[k].setAttribute('x2', R); lines[k].setAttribute('y2', Y(r.e));
+      lines[k].style.strokeWidth = (0.6 + 4 * r.w / wmax).toFixed(2);
+      lines[k].style.strokeOpacity = (0.25 + 0.75 * r.w / wmax).toFixed(2);
+    });
+    probe.setAttribute('cx', X(t)); probe.setAttribute('cy', Y(z));
+    mark.setAttribute('cx', L); mark.setAttribute('cy', Y(ex));
+    body.innerHTML = rows.map(r =>
+      `<tr><td>x = ${sgn(r.x).replace('.00', '')}</td><td>${r.e.toFixed(1)}</td><td>${pow10(r.lnPhi / LN10)}</td><td>${pct(r.lnW / LN10)}</td><td>${Math.abs(r.w * r.x) < 5e-5 ? '≈ 0' : (r.w * r.x).toFixed(4)}</td></tr>`).join('');
+    const lnRatio = rows[0].lnPhi - rows[1].lnPhi;
+    read.textContent = `point: t = ${t.toFixed(2)}, z = ${sgn(z)}\n` +
+      `ratio of weights w(+1)/w(−1) = e^(${lnRatio.toFixed(2)})` + (Math.abs(lnRatio) > 9 ? ` ≈ 10^${(lnRatio / LN10).toFixed(1)}` : ` ≈ ${Math.exp(lnRatio).toPrecision(3)}`) + `\n` +
+      `E[x | z_t = z] = sum of last column = ${ex.toFixed(4)}\n` +
+      `v(z, t) = (z − E[x | z_t = z]) / t = ${v.toFixed(2)}`;
+  }
+  select(6);
+})();
 </script>
