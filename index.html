@@ -1,0 +1,566 @@
+<meta charset="utf-8">
+<title>Flow Matching Walkthrough</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<script>
+  window.MathJax = {
+    tex: { inlineMath: [['\\(', '\\)']], displayMath: [['\\[', '\\]']], packages: { '[+]': ['html'] } },
+    svg: { fontCache: 'global' }
+  };
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg-full.js" defer></script>
+<style>
+  /* Layout: a sticky strip of board tabs; the current board on the left, a cumulative type ledger on the right (stacks below on phones).
+     Symbol colours: data grey-blue, noise red, paths purple, schedules/time amber. */
+  :root {
+    --bg: #eef1ee;
+    --panel: #fbfcfa;
+    --ink: #1c2320;
+    --muted: #59645f;
+    --rule: #d3dad5;
+    --soft: #e3e8e4;
+    --c-x: #3f5a6e;
+    --c-eps: #b3261e;
+    --c-z: #6447c4;
+    --c-t: #a86200;
+    --warn-bg: #fbf0dc;
+    --warn-rule: #e1b871;
+    --f-display: ui-serif, Georgia, "Times New Roman", serif;
+    --f-body: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --f-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #131917; --panel: #1b2320; --ink: #e3e9e5; --muted: #98a59f; --rule: #2d3934; --soft: #232d29;
+      --c-x: #a3bccd; --c-eps: #f27a6e; --c-z: #ab97ff; --c-t: #e5a84a;
+      --warn-bg: #2e2617; --warn-rule: #7a5a22;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #131917; --panel: #1b2320; --ink: #e3e9e5; --muted: #98a59f; --rule: #2d3934; --soft: #232d29;
+    --c-x: #a3bccd; --c-eps: #f27a6e; --c-z: #ab97ff; --c-t: #e5a84a;
+    --warn-bg: #2e2617; --warn-rule: #7a5a22;
+    color-scheme: dark;
+  }
+
+  [hidden] { display: none !important; }
+  body { background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: 15.5px; line-height: 1.6; }
+  body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+  .wrap { max-width: 1180px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+
+  header.top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--bg); border-bottom: 1px solid var(--rule); }
+  header.top .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding-block: 12px; }
+  header.top h1 { font-family: var(--f-display); font-weight: 600; font-size: 1.25rem; margin: 0; letter-spacing: 0.005em; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tabs button { font: 500 0.8rem/1 var(--f-mono); padding: 7px 10px; border-radius: 4px; border: 1px solid var(--rule); background: var(--panel); color: var(--muted); cursor: pointer; }
+  .tabs button[aria-current="true"] { color: var(--ink); border-color: var(--ink); }
+  .tabs button:focus-visible, .demo-controls :focus-visible, summary:focus-visible { outline: 2px solid var(--c-z); outline-offset: 2px; }
+  .hint { color: var(--muted); font-size: 0.85rem; margin-left: auto; }
+
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 28px; padding-block: 24px 64px; align-items: start; }
+  @media (max-width: 920px) { .layout { grid-template-columns: minmax(0, 1fr); } .hint { margin-left: 0; } }
+
+  .board { display: grid; gap: 26px; min-width: 0; }
+  .eyebrow { font: 500 0.75rem/1.2 var(--f-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 0 0 6px; }
+  .board h2 { font-family: var(--f-display); font-weight: 600; font-size: 1.9rem; line-height: 1.2; margin: 0; text-wrap: balance; }
+  .board h3 { font-family: var(--f-display); font-weight: 600; font-size: 1.2rem; margin: 0 0 8px; }
+  .board p { margin: 0; max-width: 68ch; }
+  .board section { display: grid; gap: 10px; min-width: 0; }
+
+  .hero-eq { background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 22px 18px 18px; display: grid; gap: 18px; }
+  .hero-eq .eq { font-size: 1.9rem; text-align: center; overflow-x: auto; }
+  .parts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  @media (max-width: 620px) { .parts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .part { border-top: 3px solid var(--k); padding-top: 8px; font-size: 0.9rem; color: var(--muted); }
+  .part b { display: block; color: var(--ink); font-weight: 600; }
+  .part.x { --k: var(--c-x); } .part.eps { --k: var(--c-eps); } .part.t { --k: var(--c-t); } .part.z { --k: var(--c-z); }
+  .src-note { font-size: 0.82rem; color: var(--muted); text-align: right; }
+
+  .sym-x { color: var(--c-x); } .sym-eps { color: var(--c-eps); } .sym-z { color: var(--c-z); } .sym-t { color: var(--c-t); }
+
+  .formal { border-left: 2px solid var(--ink); padding: 2px 0 2px 16px; display: grid; gap: 8px; min-width: 0; }
+  .formal > *, .board > * { min-width: 0; }
+  mjx-container[display="true"] { display: block; max-width: 100%; overflow-x: auto; overflow-y: hidden; padding-block: 2px; }
+
+  .demo { background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 14px; display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); gap: 18px; align-items: center; }
+  @media (max-width: 700px) { .demo { grid-template-columns: minmax(0, 1fr); } }
+  #backproj { touch-action: none; cursor: crosshair; }
+  .lab canvas { width: 100%; max-width: 360px; height: auto; aspect-ratio: 1; display: block; background: var(--bg); border-radius: 4px; }
+  .demo-controls select { font: 0.85rem var(--f-body); padding: 4px 6px; border: 1px solid var(--rule); border-radius: 4px; background: var(--bg); color: var(--ink); }
+  .btnrow { display: flex; flex-wrap: wrap; gap: 8px; }
+  .btn:focus-visible { outline: 2px solid var(--c-z); outline-offset: 2px; }
+  #demo, #sched, #cross, #backproj, #regress, #euler { width: 100%; max-width: 360px; height: auto; display: block; background: var(--bg); border-radius: 4px; }
+  .demo-side { display: grid; gap: 12px; font-size: 0.92rem; min-width: 0; }
+  .demo-controls { display: grid; gap: 10px; }
+  .demo-controls label { display: flex; align-items: center; gap: 10px; }
+  .demo-controls input[type=range] { flex: 1; accent-color: var(--c-t); min-width: 0; }
+  .tval { font: 500 0.95rem var(--f-mono); color: var(--c-t); min-width: 4.5ch; font-variant-numeric: tabular-nums; }
+  .btn { font: 500 0.85rem var(--f-body); padding: 7px 12px; border: 1px solid var(--rule); border-radius: 4px; background: var(--bg); color: var(--ink); cursor: pointer; justify-self: start; }
+  .readout { font: 0.82rem/1.5 var(--f-mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  ul.habits { margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; max-width: 72ch; }
+  ul.habits li { display: grid; grid-template-columns: 9.5em minmax(0, 1fr); gap: 4px 14px; }
+  ul.habits li > b { font-weight: 600; }
+  @media (max-width: 560px) { ul.habits li { grid-template-columns: minmax(0, 1fr); } }
+
+  .warn { background: var(--warn-bg); border: 1px solid var(--warn-rule); border-radius: 6px; padding: 16px; display: grid; gap: 10px; }
+  .tablewrap { overflow-x: auto; }
+  table { border-collapse: collapse; font-size: 0.9rem; min-width: 460px; }
+  th, td { text-align: left; padding: 6px 12px 6px 0; border-bottom: 1px solid var(--warn-rule); vertical-align: top; }
+  th { font-weight: 600; }
+  table.types3 th, table.types3 td { border-bottom-color: var(--rule); }
+  table code { font: 0.82rem var(--f-mono); }
+  #cross { touch-action: none; cursor: crosshair; }
+
+  details.q { border: 1px solid var(--rule); border-radius: 6px; background: var(--panel); padding: 10px 14px; }
+  details.q summary { cursor: pointer; font-weight: 500; }
+  details.q[open] summary { margin-bottom: 8px; }
+  details.q .ans { color: var(--muted); display: grid; gap: 6px; }
+
+  pre.code { margin: 0; padding: 12px 14px; background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; font: 0.8rem/1.6 var(--f-mono); color: var(--ink); overflow-x: auto; max-width: 100%; }
+  .next { border-top: 1px dashed var(--rule); padding-top: 16px; color: var(--muted); }
+  .next b { color: var(--ink); }
+
+  ol.refs { margin: 0; padding-left: 1.3em; display: grid; gap: 6px; font-size: 0.88rem; color: var(--muted); max-width: 80ch; }
+  ol.refs a { color: var(--ink); }
+  ol.refs .tag { font: 500 0.72rem var(--f-mono); color: var(--c-z); }
+
+  aside.ledger { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 72px); background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 16px; display: grid; gap: 4px; max-height: calc(100vh - 100px); overflow-y: auto; min-width: 0; }
+  @media (max-width: 920px) { aside.ledger { position: static; max-height: none; } }
+  aside.ledger h2 { font-family: var(--f-display); font-weight: 600; font-size: 1.1rem; margin: 0; }
+  aside.ledger > p { margin: 0 0 8px; font-size: 0.82rem; color: var(--muted); }
+  .entry { display: grid; gap: 2px; padding: 10px 0; border-top: 1px solid var(--soft); }
+  .entry .sig { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+  .entry .ty { font: 0.8rem/1.4 var(--f-mono); color: var(--ink); }
+  .entry .say { font-size: 0.82rem; color: var(--muted); line-height: 1.45; }
+  .entry.is-new .sig::after { content: "new"; font: 500 0.65rem var(--f-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--c-z); border: 1px solid var(--c-z); border-radius: 3px; padding: 1px 4px; }
+  @media (prefers-reduced-motion: no-preference) { .board { animation: rise 0.25s ease-out; } }
+  @keyframes rise { from { transform: translateY(4px); } to { transform: none; } }
+</style>
+<style>
+  /* additions for the walkthrough: AI-usage line, collapsible asides, ledger-free boards */
+  html, body { margin: 0; }
+  .ai-usage { font: 500 0.75rem/1.3 var(--f-mono); color: var(--muted); letter-spacing: 0.02em; }
+  .layout.no-ledger { grid-template-columns: minmax(0, 1fr); }
+  details.aside { scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 80px); }
+  a.aside-link { color: var(--c-t); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+  details.aside { border: 1px solid var(--rule); border-left: 3px solid var(--c-t); border-radius: 6px; background: var(--panel); padding: 12px 16px; }
+  details.aside > summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; list-style: none; }
+  details.aside > summary::-webkit-details-marker { display: none; }
+  details.aside > summary::before { content: "+"; font: 600 1rem var(--f-mono); color: var(--c-t); width: 1ch; }
+  details.aside[open] > summary::before { content: "−"; }
+  details.aside > summary .aside-title { font-family: var(--f-display); font-weight: 600; font-size: 1.1rem; }
+  details.aside > summary .aside-tag { font: 500 0.7rem var(--f-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+  details.aside[open] > summary { margin-bottom: 14px; }
+  details.aside .aside-body { display: grid; gap: 18px; min-width: 0; }
+  details.aside .aside-body > * { min-width: 0; }
+  .toc-note { color: var(--muted); }
+  .prose { display: grid; gap: 10px; min-width: 0; }
+  #curves, #sched { width: 100%; max-width: 360px; height: auto; display: block; background: var(--bg); border-radius: 4px; }
+  .demo-controls select { font: 0.85rem var(--f-body); padding: 4px 6px; border: 1px solid var(--rule); border-radius: 4px; background: var(--bg); color: var(--ink); }
+  .demo-controls select:focus-visible, .demo-controls input:focus-visible, .btn:focus-visible { outline: 2px solid var(--c-z); outline-offset: 2px; }
+</style>
+
+<header class="top">
+  <div class="wrap">
+    <h1>Flow Matching Walkthrough</h1>
+    <nav class="tabs" id="tabs" aria-label="Boards"></nav>
+    <span class="hint ai-usage">AI Usage: Generated by Claude Opus 5.5</span>
+  </div>
+</header>
+
+<div class="wrap layout" id="layout">
+  <main id="boards">
+
+    <!-- ============ BOARD 1 ============ -->
+    <article class="board" id="b1" data-n="1" data-label="1 · contents">
+      <div>
+        <p class="eyebrow">Board 1</p>
+        <h2>Contents</h2>
+      </div>
+      <p class="toc-note">The table of contents goes here once the remaining boards are written.</p>
+    </article>
+
+    <!-- ============ BOARD 2 ============ -->
+    <article class="board" id="b2" data-n="2" data-label="2 · data and curves">
+      <div>
+        <p class="eyebrow">Board 2 · Part 1: problem setup</p>
+        <h2>Every pair \((x, \epsilon)\) defines a curve</h2>
+      </div>
+
+      <div class="hero-eq">
+        <div class="eq">\[ \class{sym-z}{z_t} = \class{sym-t}{a_t}\,\class{sym-x}{x} + \class{sym-t}{b_t}\,\class{sym-eps}{\epsilon}, \qquad v_t = \frac{d}{dt}\class{sym-z}{z_t} = \class{sym-t}{a_t'}\,\class{sym-x}{x} + \class{sym-t}{b_t'}\,\class{sym-eps}{\epsilon} \]</div>
+        <div class="parts">
+          <div class="part x"><b>\(x \in \mathbb{R}^d\)</b>one data point, e.g. an image flattened to a vector</div>
+          <div class="part eps"><b>\(\epsilon \in \mathbb{R}^d\)</b>one noise vector, same shape as \(x\)</div>
+          <div class="part t"><b>\(a_t,\ b_t \in \mathbb{R}\)</b>the schedule: two fixed scalar functions of \(t \in [0,1]\)</div>
+          <div class="part z"><b>\(z_t,\ v_t \in \mathbb{R}^d\)</b>position and velocity on the curve at time \(t\)</div>
+        </div>
+        <p class="src-note">Linear schedule, the most common choice: \(a_t = 1-t,\ b_t = t\), so \(z_t = (1-t)\,x + t\,\epsilon\) and \(v_t = \epsilon - x\).</p>
+      </div>
+
+      <section>
+        <h3>The ingredients</h3>
+        <ul class="habits">
+          <li><b>\(d\)</b><span>The dimension of one data point. A 64×64 RGB image has \(d = 64 \cdot 64 \cdot 3 = 12{,}288\).</span></li>
+          <li><b>\(x \sim p_{\text{data}}\)</b><span>A data point drawn from the data distribution on \(\mathbb{R}^d\). \(p_{\text{data}}\) is unknown; all we have are samples from it (the training set).</span></li>
+          <li><b>\(\epsilon \sim \mathcal{N}(0, I_d)\)</b><span>A noise vector: each coordinate an independent standard normal. Its density is written \(\varphi\). Some sources call this distribution \(p_{\text{noise}}\) or \(p_{\text{prior}}\).</span></li>
+          <li><b>Independence</b><span>\(x\) and \(\epsilon\) are drawn independently of each other. This is easy to overlook, and much of what follows relies on it.</span></li>
+          <li><b>\(a, b\)</b><span>"Schedule" functions of type \([0,1] \to \mathbb{R}\), chosen once and then fixed, with \(a(0) = 1,\ b(0) = 0,\ a(1) = 0,\ b(1) = 1\). The subscript in \(a_t\) just means \(a(t)\). We use this to define curves connecting a sampled \(x\) and \(\epsilon\); see the <a class="aside-link" href="#aside-schedule">aside</a> for requirements on valid \(a\) and \(b\).</span></li>
+        </ul>
+      </section>
+
+      <section>
+        <h3>The curves</h3>
+        <div class="prose">
+          <p>Fix one pair \((x, \epsilon)\). Then \(t \mapsto z_t = a_t x + b_t \epsilon\) is a curve \([0,1] \to \mathbb{R}^d\) that starts at the data point (\(z_0 = x\)) and ends at the noise (\(z_1 = \epsilon\)). With the linear schedule it is the straight segment between them.</p>
+          <p><b>Hidden arguments.</b> \(z_t\) depends on \(x\) and \(\epsilon\) too; written out in full it is \(z(t;\, x, \epsilon)\). The notation leaves the pair out, and which pair is meant comes from context. The same goes for \(v_t\).</p>
+          <p><b>Velocity.</b> \(v_t = \frac{d}{dt} z_t = a_t' x + b_t' \epsilon\), the derivative in \(t\) with the pair held fixed. For the linear schedule it is \(\epsilon - x\), the same at every \(t\): the curve is traversed at constant speed.</p>
+          <p><b>How likely each curve is.</b> The curves are indexed by pairs \((x, \epsilon) \in \mathbb{R}^d \times \mathbb{R}^d\). Because the two draws are independent, the density of a pair, and so of its curve, is the product \(p_{\text{data}}(x)\,\varphi(\epsilon)\).</p>
+          <p><b>The cloud at time \(t\).</b> Drawing many pairs and looking at all their \(z_t\) at one fixed \(t\) gives a distribution on \(\mathbb{R}^d\), written \(p_t\). The endpoints force \(p_0 = p_{\text{data}}\) and \(p_1 = \mathcal{N}(0, I_d)\); in between, \(p_t\) is a blend of the two.</p>
+        </div>
+      </section>
+
+      <section>
+        <h3>See it with \(d = 2\)</h3>
+        <div class="demo">
+          <svg id="curves" viewBox="0 0 360 360" role="img" aria-label="Plane with data points in three clusters, Gaussian noise points around the origin, the curve of one highlighted pair with its current position and velocity, and the positions z_t of all pairs at the chosen time"></svg>
+          <div class="demo-side">
+            <div class="demo-controls">
+              <label for="c-t">\(t\) <input id="c-t" type="range" min="0" max="1" step="0.01" value="0.35"><span class="tval" id="c-tval">0.35</span></label>
+              <label for="c-sched">schedule
+                <select id="c-sched">
+                  <option value="lin" selected>linear: a = 1 − t, b = t</option>
+                  <option value="cos">cosine: a = cos(πt/2), b = sin(πt/2)</option>
+                </select>
+              </label>
+              <label for="c-all"><input id="c-all" type="checkbox" checked> show \(z_t\) for every pair (the cloud \(p_t\))</label>
+              <button class="btn" id="c-new" type="button">Draw a new highlighted pair</button>
+            </div>
+            <p class="readout" id="c-read"></p>
+            <p><span class="sym-x">●</span> samples of \(x\) &nbsp; <span class="sym-eps">●</span> samples of \(\epsilon\) &nbsp; <span class="sym-z">●</span> \(z_t\) &nbsp; <b>arrow</b>: \(v_t\) (drawn at ⅓ scale)</p>
+          </div>
+        </div>
+        <p>Both clouds live in the same plane, and the noise is centred at the origin. Figures of flow matching often put data on the left and noise on the right; in those figures the horizontal axis is \(t\), not a coordinate of \(\mathbb{R}^d\). With the cosine schedule the curves bend and their speed changes along the way.</p>
+      </section>
+
+      <details class="aside" id="aside-schedule">
+        <summary><span class="aside-title">Rules for the schedule \(a, b\)</span><span class="aside-tag">aside</span></summary>
+        <div class="aside-body">
+          <ul class="habits">
+            <li><b>Required</b><span>Endpoints \(a(0)=1,\ b(0)=0,\ a(1)=0,\ b(1)=1\), so that \(p_0 = p_{\text{data}}\) and \(p_1 = \mathcal{N}(0,I)\).</span></li>
+            <li><b>Required</b><span>Differentiable, so that \(v_t\) exists.</span></li>
+            <li><b>Standard</b><span>\(a\) strictly decreasing and \(b\) strictly increasing on \((0,1)\). Lipman et al.'s guide builds this into its definition of a scheduler.</span></li>
+            <li><b>Optional</b><span>A conservation law, such as \(a + b = 1\) or \(a^2 + b^2 = 1\). Papers differ.</span></li>
+          </ul>
+
+          <div class="formal">
+            <p><b>Why monotone.</b> For fixed \(t\), position and velocity are a linear function of data and noise:
+            \[ \begin{pmatrix} z_t \\ v_t \end{pmatrix} = \begin{pmatrix} a_t & b_t \\ a_t' & b_t' \end{pmatrix} \begin{pmatrix} x \\ \epsilon \end{pmatrix}, \]
+            acting the same way on every coordinate. The determinant is \(a_t b_t' - a_t' b_t\). If \(a \ge 0\) decreases and \(b \ge 0\) increases, then \(a_t' \le 0 \le b_t'\), so the determinant \(a_t b_t' + |a_t'|\,b_t\) is \(\ge 0\), and \(&gt; 0\) on \((0,1)\) when the monotonicity is strict. A nonzero determinant means \(z_t\) and \(v_t\) together determine \(x\) and \(\epsilon\). Converting between flow-matching and diffusion-model formulations divides by exactly this quantity.</p>
+          </div>
+
+          <div class="demo">
+            <svg id="sched" viewBox="0 0 360 250" role="img" aria-label="Graph of a(t), b(t), a plus b, and a squared plus b squared for the chosen schedule, t from 0 to 1"></svg>
+            <div class="demo-side">
+              <div class="demo-controls" role="group" aria-label="Schedule">
+                <label for="s-lin"><input type="radio" name="sched" id="s-lin" value="lin" checked> linear: \(a = 1-t,\ b = t\)</label>
+                <label for="s-cos"><input type="radio" name="sched" id="s-cos" value="cos"> cosine: \(a = \cos\tfrac{\pi t}{2},\ b = \sin\tfrac{\pi t}{2}\)</label>
+              </div>
+              <p>\(a + b = 1\) makes \(z_t\) a weighted average of \(x\) and \(\epsilon\), on the segment between them. The linear schedule keeps this.</p>
+              <p>\(a^2 + b^2 = 1\) is "variance preserving": if each coordinate of \(x\) has variance 1, independence gives \(\operatorname{Var} z_t = a_t^2 + b_t^2 = 1\) at every \(t\). The cosine schedule keeps this, as does the schedule of DDPM-style diffusion models.</p>
+              <p>Neither keeps both. The linear schedule's variance dips to \(\tfrac12\) at \(t = \tfrac12\), and the method still works.</p>
+            </div>
+          </div>
+
+          <details class="q">
+            <summary>Compute \(a b' - a' b\) for the linear and cosine schedules.</summary>
+            <div class="ans"><p>Linear: \((1-t)\cdot 1 - (-1)\cdot t = 1\). Cosine: \(\tfrac{\pi}{2}\cos^2\tfrac{\pi t}{2} + \tfrac{\pi}{2}\sin^2\tfrac{\pi t}{2} = \tfrac{\pi}{2}\). Both constant and positive.</p></div>
+          </details>
+          <details class="q">
+            <summary>Why does \(a(t) = \cos(\pi t),\ b(t) = \sin(\pi t)\) fail?</summary>
+            <div class="ans"><p>\(a(1) = -1\) and \(b(1) = 0\), so \(z_1 = -x\): the curve ends on reflected data, not on noise. It is also not monotone.</p></div>
+          </details>
+        </div>
+      </details>
+
+      <details class="aside">
+        <summary><span class="aside-title">Conventions that differ between sources</span><span class="aside-tag">aside</span></summary>
+        <div class="aside-body">
+          <div class="tablewrap">
+            <table class="types3">
+              <thead><tr><th>Source</th><th>Data at</th><th>Noise at</th><th>Time</th></tr></thead>
+              <tbody>
+                <tr><td>This walkthrough; Esser et al. 2024</td><td>\(t=0\)</td><td>\(t=1\)</td><td>continuous, \([0,1]\)</td></tr>
+                <tr><td>Lipman et al. 2023; Lipman et al. 2024 guide</td><td>\(t=1\)</td><td>\(t=0\)</td><td>continuous, \([0,1]\)</td></tr>
+                <tr><td>DDPM-style diffusion (Ho et al. 2020)</td><td>\(x_0\)</td><td>\(x_T\)</td><td>integer steps \(1,\dots,T\)</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>Moving between the first two rows means substituting \(t \mapsto 1-t\), which flips the sign of every velocity. Lipman et al. also use \(x\) for the current point and \(x_1\) for the data point, so the letter \(x\) means something different there.</p>
+          <p>One more habit: "\(x \sim p_{\text{data}}\)" makes \(x\) a random variable, and the next formula treats \(x\) as a fixed vector. Probability texts would write \(X\) for the random variable and \(x\) for a value it takes; ML papers use one letter for both.</p>
+        </div>
+      </details>
+
+      <section>
+        <h3>Check yourself</h3>
+        <details class="q">
+          <summary>1. With \(d=1\), the linear schedule, \(x = 2\) and \(\epsilon = -1\): what are \(z_{0.25}\) and \(v_{0.25}\)?</summary>
+          <div class="ans"><p>\(z_{0.25} = 0.75 \cdot 2 + 0.25 \cdot (-1) = 1.25\), a quarter of the way from \(x\) toward \(\epsilon\). \(v_{0.25} = \epsilon - x = -3\), as at every other \(t\).</p></div>
+        </details>
+        <details class="q">
+          <summary>2. (Uses Gaussian facts) Take \(d = 1\) and pretend \(p_{\text{data}} = \mathcal{N}(\mu, \sigma^2)\). What is \(p_t\) for the linear schedule?</summary>
+          <div class="ans">
+            <p>Scaling a Gaussian scales its mean by \(c\) and variance by \(c^2\); a sum of <em>independent</em> Gaussians is Gaussian with means and variances added.</p>
+            <p>So \(p_t = \mathcal{N}\big((1-t)\mu,\ (1-t)^2\sigma^2 + t^2\big)\): \(\mathcal{N}(\mu,\sigma^2)\) at \(t=0\) and \(\mathcal{N}(0,1)\) at \(t=1\). Independence is what lets the variances add.</p>
+          </div>
+        </details>
+      </section>
+
+      <section>
+        <h3>Sources for this board</h3>
+        <ol class="refs">
+          <li><span class="tag">this notation</span> Esser et al., “Scaling Rectified Flow Transformers for High-Resolution Image Synthesis,” ICML 2024. <a href="https://arxiv.org/abs/2403.03206" target="_blank" rel="noopener">arXiv:2403.03206</a>. The \(z_t = a_t x_0 + b_t\epsilon\) form, the data-at-\(t{=}0\) convention, and the linear and cosine schedules.</li>
+          <li><span class="tag">original</span> Lipman, Chen, Ben-Hamu, Nickel, Le, “Flow Matching for Generative Modeling,” ICLR 2023. <a href="https://arxiv.org/abs/2210.02747" target="_blank" rel="noopener">arXiv:2210.02747</a>.</li>
+          <li><span class="tag">original</span> Liu, Gong, Liu, “Flow Straight and Fast: Learning to Generate and Transfer Data with Rectified Flow,” ICLR 2023. <a href="https://arxiv.org/abs/2209.03003" target="_blank" rel="noopener">arXiv:2209.03003</a>. The straight-line interpolation.</li>
+          <li><span class="tag">original</span> Albergo, Vanden-Eijnden, “Building Normalizing Flows with Stochastic Interpolants,” ICLR 2023. <a href="https://arxiv.org/abs/2209.15571" target="_blank" rel="noopener">arXiv:2209.15571</a>.</li>
+          <li><span class="tag">careful reference</span> Lipman et al., “Flow Matching Guide and Code,” 2024. <a href="https://arxiv.org/abs/2412.06264" target="_blank" rel="noopener">arXiv:2412.06264</a>. Precise definitions, including the scheduler conditions in the aside.</li>
+          <li><span class="tag">diffusion</span> Ho, Jain, Abbeel, “Denoising Diffusion Probabilistic Models,” NeurIPS 2020. <a href="https://arxiv.org/abs/2006.11239" target="_blank" rel="noopener">arXiv:2006.11239</a>. The DDPM conventions in the second aside.</li>
+        </ol>
+      </section>
+    </article>
+
+  </main>
+
+  <aside class="ledger" id="ledger" aria-label="Type ledger">
+    <h2>Type ledger</h2>
+    <p>Every symbol so far and what kind of object it is.</p>
+
+    <div class="entry" data-since="2">
+      <div class="sig">\(d\)<span class="ty">: ℕ</span></div>
+      <div class="say">Dimension of one data point.</div>
+    </div>
+    <div class="entry" data-since="2">
+      <div class="sig">\(\class{sym-x}{x}\)<span class="ty">: ℝ^d</span></div>
+      <div class="say">One data point, drawn from \(p_{\text{data}}\).</div>
+    </div>
+    <div class="entry" data-since="2">
+      <div class="sig">\(p_{\text{data}}\)<span class="ty">: distribution on ℝ^d</span></div>
+      <div class="say">Unknown; known only through samples (the training set).</div>
+    </div>
+    <div class="entry" data-since="2">
+      <div class="sig">\(\class{sym-eps}{\epsilon}\)<span class="ty">: ℝ^d</span></div>
+      <div class="say">One noise vector, drawn from \(\mathcal{N}(0, I_d)\), independently of \(x\).</div>
+    </div>
+    <div class="entry" data-since="2">
+      <div class="sig">\(\varphi\)<span class="ty">: ℝ^d → (0, ∞)</span></div>
+      <div class="say">Density of \(\mathcal{N}(0, I_d)\): \((2\pi)^{-d/2} e^{-\|\epsilon\|^2/2}\).</div>
+    </div>
+    <div class="entry" data-since="2">
+      <div class="sig">\(\class{sym-t}{t}\)<span class="ty">: [0, 1]</span></div>
+      <div class="say">Time. 0 = data end, 1 = noise end.</div>
+    </div>
+    <div class="entry" data-since="2">
+      <div class="sig">\(\class{sym-t}{a},\ \class{sym-t}{b}\)<span class="ty">: [0,1] → ℝ</span></div>
+      <div class="say">The schedule. \(a_t\) means \(a(t)\); \(a', b'\) are derivatives in \(t\).</div>
+    </div>
+    <div class="entry" data-since="2">
+      <div class="sig">\(\class{sym-z}{z_t}\)<span class="ty">: ℝ^d</span></div>
+      <div class="say">Position on the curve of a pair: \(z(t; x, \epsilon) = a_t x + b_t \epsilon\), with the pair left implicit.</div>
+    </div>
+    <div class="entry" data-since="2">
+      <div class="sig">\(v_t\)<span class="ty">: ℝ^d</span></div>
+      <div class="say">Velocity on that curve: \(\frac{d}{dt} z_t = a_t' x + b_t' \epsilon\).</div>
+    </div>
+    <div class="entry" data-since="2">
+      <div class="sig">\(p_t\)<span class="ty">: distribution on ℝ^d</span></div>
+      <div class="say">Distribution of \(z_t\) over random pairs. \(p_0 = p_{\text{data}},\ p_1 = \mathcal{N}(0, I_d)\).</div>
+    </div>
+  </aside>
+</div>
+
+<script>
+// ---------- board navigation ----------
+(function () {
+  const boards = Array.from(document.querySelectorAll('.board'));
+  const tabs = document.getElementById('tabs');
+  const entries = Array.from(document.querySelectorAll('.entry'));
+  const ledger = document.getElementById('ledger'), layout = document.getElementById('layout');
+  const firstWithEntries = Math.min(...entries.map(e => Number(e.dataset.since)));
+  function show(n) {
+    boards.forEach(b => { b.hidden = Number(b.dataset.n) !== n; });
+    tabs.querySelectorAll('button').forEach(btn => btn.setAttribute('aria-current', String(Number(btn.dataset.n) === n)));
+    let any = false;
+    entries.forEach(e => {
+      const since = Number(e.dataset.since);
+      e.hidden = since > n;
+      if (!e.hidden) any = true;
+      e.classList.toggle('is-new', since === n && n > firstWithEntries);
+    });
+    ledger.hidden = !any;
+    layout.classList.toggle('no-ledger', !any);
+    if (history.replaceState) history.replaceState(null, '', '#b' + n);
+  }
+  boards.forEach(b => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.dataset.n = b.dataset.n;
+    btn.textContent = b.dataset.label;
+    btn.addEventListener('click', () => { show(Number(b.dataset.n)); window.scrollTo({ top: 0 }); });
+    tabs.appendChild(btn);
+  });
+  const fromHash = /^#b(\d+)$/.exec(location.hash);
+  show(fromHash && boards.some(b => b.dataset.n === fromHash[1]) ? Number(fromHash[1]) : 1);
+})();
+
+// ---------- links that open a collapsed aside ----------
+document.addEventListener('click', e => {
+  const a = e.target.closest('a.aside-link');
+  if (!a) return;
+  const target = document.getElementById(a.getAttribute('href').slice(1));
+  if (!target) return;
+  e.preventDefault();
+  target.open = true;
+  target.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  const summary = target.querySelector('summary');
+  if (summary) summary.focus({ preventScroll: true });
+});
+
+// ---------- shared helpers ----------
+function svgEl(svg) {
+  const NS = 'http://www.w3.org/2000/svg';
+  return function el(name, attrs, parent) {
+    const n = document.createElementNS(NS, name);
+    for (const k in attrs) {
+      // var() only works through CSS, not SVG presentation attributes
+      if (/^(fill|stroke|font-family)$/.test(k)) n.style.setProperty(k, attrs[k]); else n.setAttribute(k, attrs[k]);
+    }
+    (parent || svg).appendChild(n); return n;
+  };
+}
+function makeRng(seed) {
+  let s = seed;
+  const rand = () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const gauss = () => { const u = 1 - rand(), v = rand(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+  return { rand, gauss };
+}
+const SCHEDULES = {
+  lin: { a: t => 1 - t, b: t => t, da: () => -1, db: () => 1 },
+  cos: { a: t => Math.cos(Math.PI * t / 2), b: t => Math.sin(Math.PI * t / 2), da: t => -Math.PI / 2 * Math.sin(Math.PI * t / 2), db: t => Math.PI / 2 * Math.cos(Math.PI * t / 2) }
+};
+
+// ---------- board 2: curves in d = 2 ----------
+(function () {
+  const svg = document.getElementById('curves');
+  if (!svg) return;
+  const el = svgEl(svg);
+  const r = makeRng(7);
+  const centers = [[-2.3, 2.1], [2.3, 2.1], [0, -2.7]];
+  const sampleData = () => { const c = centers[Math.floor(r.rand() * 3)]; return [c[0] + 0.35 * r.gauss(), c[1] + 0.35 * r.gauss()]; };
+  const N = 160;
+  const pairs = Array.from({ length: N }, () => ({ x: sampleData(), e: [r.gauss(), r.gauss()] }));
+  let hi = { x: [-2.3, 2.1], e: [0.9, -0.6] };
+
+  const S = 38, C = 180;
+  const px = p => [C + S * p[0], C - S * p[1]];
+  el('line', { x1: 8, y1: C, x2: 352, y2: C, stroke: 'var(--rule)', 'stroke-width': 1 });
+  el('line', { x1: C, y1: 8, x2: C, y2: 352, stroke: 'var(--rule)', 'stroke-width': 1 });
+  el('text', { x: 346, y: C - 6, 'text-anchor': 'end', 'font-size': 11, fill: 'var(--muted)', 'font-family': 'var(--f-mono)' }).textContent = 'coord 1';
+  el('text', { x: C + 6, y: 18, 'font-size': 11, fill: 'var(--muted)', 'font-family': 'var(--f-mono)' }).textContent = 'coord 2';
+
+  const gData = el('g', { fill: 'var(--c-x)', opacity: 0.35 });
+  const gNoise = el('g', { fill: 'var(--c-eps)', opacity: 0.35 });
+  pairs.forEach(p => {
+    const a = px(p.x), b = px(p.e);
+    el('circle', { cx: a[0], cy: a[1], r: 2.2 }, gData);
+    el('circle', { cx: b[0], cy: b[1], r: 2.2 }, gNoise);
+  });
+  const gZ = el('g', { fill: 'var(--c-z)', opacity: 0.7 });
+  const zDots = pairs.map(() => el('circle', { r: 2.4 }, gZ));
+
+  const path = el('path', { fill: 'none', stroke: 'var(--c-z)', 'stroke-width': 1.6, 'stroke-dasharray': '4 3' });
+  const hx = el('circle', { r: 5, fill: 'var(--c-x)', stroke: 'var(--panel)', 'stroke-width': 1.5 });
+  const he = el('circle', { r: 5, fill: 'var(--c-eps)', stroke: 'var(--panel)', 'stroke-width': 1.5 });
+  const vLine = el('line', { stroke: 'var(--ink)', 'stroke-width': 2, 'stroke-linecap': 'round' });
+  const vHead = el('path', { fill: 'var(--ink)' });
+  const hz = el('circle', { r: 6, fill: 'var(--c-z)', stroke: 'var(--panel)', 'stroke-width': 2 });
+  const lab = (col) => el('text', { 'font-size': 14, 'font-style': 'italic', fill: col, 'font-family': 'Georgia, serif' });
+  const lx = lab('var(--c-x)'); lx.textContent = 'x';
+  const le = lab('var(--c-eps)'); le.textContent = 'ε';
+  const lz = lab('var(--c-z)'); lz.textContent = 'z_t';
+  const lv = lab('var(--ink)'); lv.textContent = 'v_t';
+
+  const slider = document.getElementById('c-t'), tval = document.getElementById('c-tval');
+  const sched = document.getElementById('c-sched'), showAll = document.getElementById('c-all'), read = document.getElementById('c-read');
+  read.style.whiteSpace = 'pre';
+  read.style.overflowX = 'auto';
+  const f = v => (v >= 0 ? ' ' : '') + v.toFixed(2);
+  const pos = (s, t, p) => [s.a(t) * p.x[0] + s.b(t) * p.e[0], s.a(t) * p.x[1] + s.b(t) * p.e[1]];
+
+  function draw() {
+    const t = Number(slider.value), s = SCHEDULES[sched.value];
+    tval.textContent = t.toFixed(2);
+    gZ.style.display = showAll.checked ? '' : 'none';
+    pairs.forEach((p, i) => { const q = px(pos(s, t, p)); zDots[i].setAttribute('cx', q[0]); zDots[i].setAttribute('cy', q[1]); });
+    let d = '';
+    for (let k = 0; k <= 60; k++) { const q = px(pos(s, k / 60, hi)); d += (k ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1); }
+    path.setAttribute('d', d);
+    const z = pos(s, t, hi), v = [s.da(t) * hi.x[0] + s.db(t) * hi.e[0], s.da(t) * hi.x[1] + s.db(t) * hi.e[1]];
+    const a = px(hi.x), b = px(hi.e), c = px(z), tip = px([z[0] + v[0] / 3, z[1] + v[1] / 3]);
+    hx.setAttribute('cx', a[0]); hx.setAttribute('cy', a[1]);
+    he.setAttribute('cx', b[0]); he.setAttribute('cy', b[1]);
+    hz.setAttribute('cx', c[0]); hz.setAttribute('cy', c[1]);
+    vLine.setAttribute('x1', c[0]); vLine.setAttribute('y1', c[1]); vLine.setAttribute('x2', tip[0]); vLine.setAttribute('y2', tip[1]);
+    const dx = tip[0] - c[0], dy = tip[1] - c[1], n = Math.hypot(dx, dy) || 1, ux = dx / n, uy = dy / n;
+    vHead.setAttribute('d', `M${tip[0]} ${tip[1]} L${tip[0] - 8 * ux - 4 * uy} ${tip[1] - 8 * uy + 4 * ux} L${tip[0] - 8 * ux + 4 * uy} ${tip[1] - 8 * uy - 4 * ux} Z`);
+    lx.setAttribute('x', a[0] - 16); lx.setAttribute('y', a[1] - 8);
+    le.setAttribute('x', b[0] + 8); le.setAttribute('y', b[1] + 16);
+    lz.setAttribute('x', c[0] - 26); lz.setAttribute('y', c[1] - 8);
+    lv.setAttribute('x', tip[0] + 6); lv.setAttribute('y', tip[1] - 6);
+    read.textContent = `x   = (${f(hi.x[0])}, ${f(hi.x[1])})\nε   = (${f(hi.e[0])}, ${f(hi.e[1])})\n` +
+      `z_t = (${f(z[0])}, ${f(z[1])})   a_t = ${s.a(t).toFixed(2)}, b_t = ${s.b(t).toFixed(2)}\n` +
+      `v_t = (${f(v[0])}, ${f(v[1])})   a'_t = ${s.da(t).toFixed(2)}, b'_t = ${s.db(t).toFixed(2)}`;
+  }
+  slider.addEventListener('input', draw);
+  sched.addEventListener('change', draw);
+  showAll.addEventListener('change', draw);
+  document.getElementById('c-new').addEventListener('click', () => { hi = { x: sampleData(), e: [r.gauss(), r.gauss()] }; draw(); });
+  draw();
+})();
+
+// ---------- board 2 aside: schedule plot ----------
+(function () {
+  const svg = document.getElementById('sched');
+  if (!svg) return;
+  const el = svgEl(svg);
+  const L = 40, R = 300, T = 16, B = 216, YMAX = 1.5;
+  const X = t => L + (R - L) * t, Y = v => B - (B - T) * v / YMAX;
+  const lab = (x, y, s, anchor) => { el('text', { x, y, 'text-anchor': anchor || 'middle', 'font-size': 10, fill: 'var(--muted)', 'font-family': 'var(--f-mono)' }).textContent = s; };
+  [0, 0.5, 1, 1.5].forEach(v => { el('line', { x1: L, x2: R, y1: Y(v), y2: Y(v), stroke: 'var(--rule)', 'stroke-width': 1 }); lab(L - 6, Y(v) + 4, v, 'end'); });
+  [0, 0.5, 1].forEach(t => lab(X(t), B + 16, t));
+  lab((L + R) / 2, B + 30, 't');
+  const series = [
+    { key: 'a', color: 'var(--c-x)', dash: '', w: 2.2, f: (s, t) => s.a(t) },
+    { key: 'b', color: 'var(--c-eps)', dash: '', w: 2.2, f: (s, t) => s.b(t) },
+    { key: 'a+b', color: 'var(--muted)', dash: '5 4', w: 1.5, f: (s, t) => s.a(t) + s.b(t) },
+    { key: 'a²+b²', color: 'var(--c-z)', dash: '2 3', w: 1.8, f: (s, t) => s.a(t) ** 2 + s.b(t) ** 2 }
+  ];
+  const paths = series.map(s => el('path', { fill: 'none', stroke: s.color, 'stroke-width': s.w, 'stroke-dasharray': s.dash }));
+  const labels = series.map(s => { const n = el('text', { 'font-size': 11, fill: s.color, 'font-family': 'var(--f-mono)' }); n.textContent = s.key; return n; });
+  function draw(name) {
+    const sch = SCHEDULES[name], ends = [];
+    series.forEach((s, i) => {
+      let d = '';
+      for (let k = 0; k <= 60; k++) { const t = k / 60; d += (k ? 'L' : 'M') + X(t).toFixed(1) + ' ' + Y(s.f(sch, t)).toFixed(1); }
+      paths[i].setAttribute('d', d);
+      let y = Y(s.f(sch, 1)) + 4;
+      while (ends.some(e => Math.abs(e - y) < 12)) y -= 12;
+      ends.push(y);
+      labels[i].setAttribute('x', R + 6); labels[i].setAttribute('y', y);
+    });
+  }
+  document.querySelectorAll('input[name=sched]').forEach(r => r.addEventListener('change', () => draw(r.value)));
+  draw('lin');
+})();
+</script>
