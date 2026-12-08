@@ -87,6 +87,8 @@
   .demo { background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 14px; display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); gap: 18px; align-items: center; }
   @media (max-width: 700px) { .demo { grid-template-columns: minmax(0, 1fr); } }
   #backproj { touch-action: none; cursor: crosshair; }
+  .lab canvas { cursor: crosshair; }
+  .demo.lab { align-items: start; }
   .lab canvas { width: 100%; max-width: 360px; height: auto; aspect-ratio: 1; display: block; background: var(--bg); border-radius: 4px; }
   .demo-controls select { font: 0.85rem var(--f-body); padding: 4px 6px; border: 1px solid var(--rule); border-radius: 4px; background: var(--bg); color: var(--ink); }
   .btnrow { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -808,7 +810,7 @@ return y                          # approximately a sample from p_data</pre>
               <label for="lab8-t">field at \(t\) <input id="lab8-t" type="range" min="0.05" max="1" step="0.01" value="0.5"><span class="tval" id="lab8-tval">0.50</span></label>
               <label for="lab8-field"><input id="lab8-field" type="checkbox" checked> show arrows</label>
             </div>
-            <p><span class="sym-x">●</span> training data (two interleaved "moons"). <span class="sym-z">●</span> 300 samples generated with the current \(v_\theta\), using Board 6's sampler with \(K = 20\). <b>Arrows</b>: \(-v_\theta(z,t)\), the direction generation moves. The training loss is plotted separately below, in green.</p>
+            <p><span class="sym-x">●</span> training data (two interleaved "moons"). <span class="sym-z">●</span> 300 samples generated with the current \(v_\theta\), using Board 6's sampler with \(K = 20\). <b>Arrows</b>: \(-v_\theta(z,t)\), the direction generation moves. <b>Hover</b> over the plot to probe a single point: the open circle and dark arrow show \(-v_\theta\) at the cursor, at the time set by the slider, and the readout gives its value. The training loss is plotted separately below, in green.</p>
             <p class="readout" id="lab8-read"></p>
           </div>
         </div>
@@ -842,6 +844,123 @@ return y                          # approximately a sample from p_data</pre>
           <li><span class="tag">transformer backbone</span> Peebles, Xie, “Scalable Diffusion Models with Transformers” (DiT), ICCV 2023. <a href="https://arxiv.org/abs/2212.09748" target="_blank" rel="noopener">arXiv:2212.09748</a>.</li>
           <li><span class="tag">compressed space</span> Rombach et al., “High-Resolution Image Synthesis with Latent Diffusion Models,” CVPR 2022. <a href="https://arxiv.org/abs/2112.10752" target="_blank" rel="noopener">arXiv:2112.10752</a>.</li>
           <li><span class="tag">at scale</span> Esser et al., ICML 2024. <a href="https://arxiv.org/abs/2403.03206" target="_blank" rel="noopener">arXiv:2403.03206</a>. A flow-matching image model with a Transformer backbone, trained in a compressed space.</li>
+        </ol>
+      </section>
+    </article>
+
+    <!-- ============ BOARD 9 ============ -->
+    <article class="board" id="b9" data-n="9" data-label="9 · hard to fit">
+      <div>
+        <p class="eyebrow">Board 9 · Part 3: training</p>
+        <h2>Why some distributions are harder to fit</h2>
+      </div>
+
+      <div class="hero-eq">
+        <div class="eq">\[ v(z,t) = \frac{z - \mathbb{E}[\class{sym-x}{x} \mid z_t = z]}{t} \]</div>
+        <p class="src-note">Board 4's field for the linear schedule. The curve from \(x\) through \((z,t)\) has velocity \((z - x)/t\), so the weighted average of the velocities is \((z - \bar x)/t\), where \(\bar x = \mathbb{E}[x \mid z_t = z]\) is the weighted average of the data values with Board 4's weights. The difficulty sits in the division by \(t\) and in how \(\mathbb{E}[x \mid z_t = z]\) behaves as \(t \to 0\).</p>
+      </div>
+
+      <section>
+        <h3>Where the difficulty lives: near \(t = 0\)</h3>
+        <div class="prose">
+          <p>As \(t \to 0\), the noisy point \(z\) pins down which part of the data it came from: in Board 4's demo, drag the probe toward \(t = 0\) and the weight piles onto the nearest data values. So \(\mathbb{E}[x \mid z_t = z]\) is close to "the nearest piece of data to \(z\)".</p>
+          <p>Halfway between two separate pieces of data, the nearest piece switches sides. \(\mathbb{E}[x\mid z_t = z]\) then jumps across the gap over a distance that shrinks with \(t\), and the division by \(t\) makes the jump in \(v\) larger still. So near \(t = 0\) the target field is steep and almost discontinuous along every "watershed" between pieces of data (this walkthrough's word for where the nearest piece switches).</p>
+          <p>A network with limited capacity produces a smooth function and rounds off those jumps. Samples that reach a watershed late in generation get pushed only weakly to either side, and end up in the gap. More gaps, thinner pieces and tighter curves mean more watersheds, so more of these errors.</p>
+          <p><b>See it in the trainer below.</b> Choose "8 separated clusters" and train, then set the field to \(t = 0.05\). Near each cluster the arrows point into it. For this data the watersheds are the eight rays from the centre that pass halfway between neighbouring clusters: arrows just either side of one point toward different clusters, so the field has to change direction across a thin band. The purple samples that miss tend to sit in exactly those bands, strung out between two neighbouring clusters. Reset, switch to hidden width 16 and train again: more samples end up between clusters, and the on-data score drops (compare the table below).</p>
+        </div>
+      </section>
+
+      <section>
+        <h3>Try it</h3>
+        <div class="demo lab">
+          <canvas id="lab9-canvas" width="360" height="360" role="img" aria-label="Plane showing a chosen 2-D data distribution, samples generated by the current network, and its vector field at a chosen time"></canvas>
+          <div class="demo-side">
+            <div class="demo-controls">
+              <label for="lab9-data">data
+                <select id="lab9-data">
+                  <option value="ring">thin ring</option>
+                  <option value="gauss8" selected>8 separated clusters</option>
+                  <option value="checker">checkerboard</option>
+                  <option value="spiral">spiral</option>
+                  <option value="moons">two moons (Board 8)</option>
+                </select>
+              </label>
+              <label for="lab9-width">hidden width
+                <select id="lab9-width">
+                  <option value="16">16 (P ≈ 800, fast)</option>
+                  <option value="64" selected>64 (P ≈ 9,200)</option>
+                </select>
+              </label>
+              <label for="lab9-k">Euler steps \(K\)
+                <select id="lab9-k">
+                  <option value="5">5</option>
+                  <option value="20" selected>20</option>
+                  <option value="60">60</option>
+                </select>
+              </label>
+              <div class="btnrow">
+                <button class="btn" id="lab9-train" type="button">Train</button>
+                <button class="btn" id="lab9-reset" type="button">Reset to random θ</button>
+              </div>
+              <label for="lab9-t">field at \(t\) <input id="lab9-t" type="range" min="0.05" max="1" step="0.01" value="0.5"><span class="tval" id="lab9-tval">0.50</span></label>
+              <label for="lab9-field"><input id="lab9-field" type="checkbox" checked> show arrows</label>
+            </div>
+            <p class="readout" id="lab9-read"></p>
+            <p><b>Hover</b> over the plot to read \(v_\theta\) at the cursor (dark arrow, same convention as Board 8). "On-data" counts generated samples within 0.15 of some data sample. It is a crude score, but unlike the loss it measures what you care about. Compare it with the score right after Reset, which is roughly what plain noise gets.</p>
+          </div>
+        </div>
+        <div class="probe-wrap"><canvas id="lab9-loss" class="loss-plot" width="720" height="240" role="img" aria-label="Training loss against training step, with grid lines"></canvas></div>
+      </section>
+
+      <section>
+        <h3>Measured with this trainer (one run each: 3,000 steps, batch 128, \(K = 20\))</h3>
+        <div class="tablewrap">
+          <table class="types3">
+            <thead><tr><th>Data</th><th>Untrained (≈ plain noise), width 64 / 16</th><th>Width 64</th><th>Width 16</th><th>Final loss, width 64 / 16</th></tr></thead>
+            <tbody>
+              <tr><td>thin ring</td><td>9% / 7%</td><td>98%</td><td>94%</td><td>4.33 / 4.36</td></tr>
+              <tr><td>8 separated clusters</td><td>10% / 11%</td><td>91%</td><td>80%</td><td>4.03 / 4.11</td></tr>
+              <tr><td>checkerboard</td><td>67% / 65%</td><td>87%</td><td>72%</td><td>4.12 / 4.17</td></tr>
+              <tr><td>spiral</td><td>42% / 41%</td><td>71%</td><td>63%</td><td>4.08 / 4.12</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Read each row against its "untrained" column: plain noise already lands near a checkerboard or spiral fairly often, because those cover a lot of area. On the checkerboard the score puts width 16 only a few points above no training at all, so judge that one by eye. The trainer above uses the same random seeds, so running it to completion with the same choices reproduces these numbers. The ring has a single watershed, at its centre, where few samples go. Eight clusters, the checkerboard and the spiral have many.</p>
+      </section>
+
+      <section>
+        <h3>Four practical lessons</h3>
+        <ul class="habits">
+          <li><b>Capacity matters</b><span>The smaller network rounds the jumps more, and loses the most where there are many separate pieces (8 clusters: 91% → 80%; checkerboard: 87% → 72%).</span></li>
+          <li><b>The loss is a poor progress meter</b><span>On the spiral, widths 64 and 16 ended 0.04 apart in loss (4.08 against 4.12) but 8 points apart on-data. The loss (the green plot) is dominated by Board 7's floor \(C\), which you never know, and the part training can improve is a small sliver on top. In practice people judge by samples and by sample-quality scores (for images, FID).</span></li>
+          <li><b>More steps cannot fix model error</b><span>Spiral, width 64: \(K = 5\) gave 55%, \(K = 20\) gave 71%, and \(K = 60\), 120 and 240 all gave 76–77%. Raising \(K\) until nothing changes tells you what is left is the network's error, not Euler's: here about a quarter of the samples.</span></li>
+          <li><b>Where the loss spends its effort</b><span>Uniform \(t\) weights all times equally. Esser et al. found that, for images, drawing middle values of \(t\) more often trained better. That is an empirical finding, not a theorem.</span></li>
+        </ul>
+      </section>
+
+      <section>
+        <h3>Check yourself</h3>
+        <details class="q">
+          <summary>1. \(d = 1\), linear schedule, two data points \(x = \pm 1\), \(t = 0.01\). Roughly what is \(v\) at \(z = 0.1\), and at \(z = -0.1\)?</summary>
+          <div class="ans"><p>At \(z = 0.1\) the weights sit almost entirely on \(x = +1\) (it is nearer to \((1-t)x\)), so \(v \approx (0.1 - 1)/0.01 = -90\). At \(z = -0.1\), by symmetry, \(v \approx +90\). The field jumps by about 180 across a gap of width 0.2. That is the near-discontinuity a smooth network has to imitate.</p></div>
+        </details>
+        <details class="q">
+          <summary>2. The loss barely separates good and bad models here. Why does training still work?</summary>
+          <div class="ans"><p>Board 7: \(\mathcal{L}_{\text{CFM}} = \mathcal{L}_{\text{FM}} + C\). The gradient only sees the \(\mathcal{L}_{\text{FM}}\) part, because \(C\) is constant in \(\theta\). Training is still pushed toward \(v\), even though the printed number is mostly \(C\).</p></div>
+        </details>
+        <details class="q">
+          <summary>3. Which error would you attack first on the spiral, and how?</summary>
+          <div class="ans"><p>Model error: past \(K = 60\), more steps no longer help. Options: a wider or deeper network, more training steps, or smaller parameter updates late in training. Changing the sampler would not help.</p></div>
+        </details>
+      </section>
+
+      <section>
+        <h3>Sources for this board</h3>
+        <ol class="refs">
+          <li><span class="tag">sampling \(t\)</span> Esser et al., ICML 2024. <a href="https://arxiv.org/abs/2403.03206" target="_blank" rel="noopener">arXiv:2403.03206</a>. Non-uniform \(t\) sampling, compared experimentally.</li>
+          <li><span class="tag">2-D test sets</span> Tong et al., TMLR 2024. <a href="https://arxiv.org/abs/2302.00482" target="_blank" rel="noopener">arXiv:2302.00482</a>. Uses toy 2-D distributions such as moons and separated Gaussians to compare flow-matching variants.</li>
+          <li><span class="tag">FID</span> Heusel et al., “GANs Trained by a Two Time-Scale Update Rule Converge to a Local Nash Equilibrium,” NeurIPS 2017. <a href="https://arxiv.org/abs/1706.08500" target="_blank" rel="noopener">arXiv:1706.08500</a>. Introduces FID, the standard image sample-quality score.</li>
+          <li><span class="tag">measurements</span> The table above is from this page's own trainer, one run per cell. It is an illustration, not a benchmark.</li>
         </ol>
       </section>
     </article>
@@ -927,6 +1046,14 @@ return y                          # approximately a sample from p_data</pre>
     <div class="entry" data-since="8">
       <div class="sig">\(P\)<span class="ty">: ℕ</span></div>
       <div class="say">Number of parameters, the length of \(\theta\). 9,154 in the demo; billions in large image models.</div>
+    </div>
+    <div class="entry" data-since="9">
+      <div class="sig">\(\mathbb{E}[x \mid z_t = z]\)<span class="ty">: ℝ^d</span></div>
+      <div class="say">The weighted average of the data values \(x\), with Board 4's weights for the point \((z,t)\).</div>
+    </div>
+    <div class="entry" data-since="9">
+      <div class="sig">"watershed"<span class="ty">: a set in ℝ^d</span></div>
+      <div class="say">This walkthrough's word, not standard: where the nearest piece of data switches. Near \(t = 0\), \(v\) jumps across it.</div>
     </div>
   </aside>
 </div>
@@ -1865,6 +1992,8 @@ window.FlowLab = (function () {
       ctx.globalAlpha = 0.9; ctx.fillStyle = cz;
       for (const p of gen) { ctx.beginPath(); ctx.arc(px(p[0]), py(p[1]), 2.1, 0, 7); ctx.fill(); }
       ctx.globalAlpha = 1;
+      if (hover) drawProbe();
+      ctx.globalAlpha = 1;
       drawLoss();
       // loss sparkline, bottom-left, only when the page has no separate loss plot
       if (!$('loss') && losses.length > 1) {
@@ -1920,12 +2049,43 @@ window.FlowLab = (function () {
       lctx.fillText('— running average', ML + PW - 4, MT + 12);
       lctx.globalAlpha = 0.6; lctx.fillText('● average over each 50 steps', ML + PW - 4, MT + 26); lctx.globalAlpha = 1;
     }
+    // hover probe: the field's value at the cursor, drawn like the other probes (dark core, light outline)
+    let hover = null;
+    const probeT = () => ($('t') ? Number($('t').value) : 0.5);
+    function drawProbe() {
+      const ink = color('--ink'), panel = color('--panel');
+      const o = v(hover[0], hover[1], probeT()), m = Math.hypot(o[0], o[1]);
+      const x0 = px(hover[0]), y0 = py(hover[1]);
+      if (m > 1e-6) {
+        const len = Math.min(70, 10 + 9 * m), ux = -o[0] / m, uy = o[1] / m;   // −v: the way generation moves
+        const x1 = x0 + ux * len, y1 = y0 + uy * len;
+        const head = () => { ctx.beginPath(); ctx.moveTo(x1 + 3 * ux, y1 + 3 * uy); ctx.lineTo(x1 - 9 * ux - 5.5 * uy, y1 - 9 * uy + 5.5 * ux); ctx.lineTo(x1 - 9 * ux + 5.5 * uy, y1 - 9 * uy - 5.5 * ux); ctx.closePath(); };
+        ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.strokeStyle = panel; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1 - 5 * ux, y1 - 5 * uy); ctx.stroke();
+        head(); ctx.lineWidth = 3; ctx.stroke();
+        ctx.strokeStyle = ink; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1 - 5 * ux, y1 - 5 * uy); ctx.stroke();
+        ctx.fillStyle = ink; head(); ctx.fill();
+      }
+      ctx.fillStyle = panel; ctx.strokeStyle = ink; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(x0, y0, 5.5, 0, 7); ctx.fill(); ctx.stroke();
+    }
+    canvas.addEventListener('pointermove', ev => {
+      const r = canvas.getBoundingClientRect();
+      const cx = (ev.clientX - r.left) * SIZE / r.width, cy = (ev.clientY - r.top) * SIZE / r.height;
+      hover = [(cx - SIZE / 2) * 2 * SPAN / SIZE, (SIZE / 2 - cy) * 2 * SPAN / SIZE];
+      if (!running) { draw(); readout(); }
+    });
+    canvas.addEventListener('pointerleave', () => { hover = null; if (!running) { draw(); readout(); } });
     function readout() {
       const el = $('read'); if (!el) return;
       el.style.whiteSpace = 'pre-wrap';
       el.textContent = `step ${net.steps.toLocaleString()} of ${cfg.maxSteps.toLocaleString()}` + (running ? '  (training)' : '') +
         `\nloss (running avg): ${lossEMA === null ? '—' : lossEMA.toFixed(3)}\nparameters P = ${net.P.toLocaleString()}` +
-        (cachedScore !== null ? `\non-data: ${(100 * cachedScore).toFixed(0)}% of samples within 0.15 of the data (K = ${cfg.K})` : '');
+        (cachedScore !== null ? `\non-data: ${(100 * cachedScore).toFixed(0)}% of samples within 0.15 of the data (K = ${cfg.K})` : '') +
+        // always two short lines, fixed-width numbers, so hovering never reflows the layout
+        (hover ? (() => { const o = v(hover[0], hover[1], probeT()), f = n => (n < 0 ? '' : ' ') + n.toFixed(2);
+                         return `\ncursor z      = (${f(hover[0])}, ${f(hover[1])})\nv_θ(z, ${probeT().toFixed(2)}) = (${f(o[0])}, ${f(o[1])})`; })()
+               : '\nhover over the plot to read v_θ\nat a point');
     }
     let lastGen = 0;
     function loop() {
@@ -1961,4 +2121,5 @@ window.FlowLab = (function () {
 })();
 
 FlowLab.mount({ prefix: 'lab8', boardId: 'b8', dataset: 'moons', width: 64, depth: 3, lr: 2e-3, batch: 128, maxSteps: 3000, K: 20 });
+FlowLab.mount({ prefix: 'lab9', boardId: 'b9', dataset: 'gauss8', width: 64, depth: 3, lr: 2e-3, batch: 128, maxSteps: 3000, K: 20, score: true });
 </script>
