@@ -160,6 +160,8 @@
   ol.steps { margin: 0; padding-left: 1.4em; display: grid; gap: 8px; max-width: 72ch; }
   .probe-wrap { overflow-x: auto; background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 8px; }
   #probe { width: 100%; min-width: 640px; height: auto; display: block; }
+  #claim { width: 100%; min-width: 520px; height: auto; display: block; }
+  .claim-controls { max-width: 560px; }
   #probe .row { cursor: default; outline: none; }
   #probe .hit { cursor: crosshair; touch-action: none; }
   .probe-side { max-width: 72ch; }
@@ -514,6 +516,73 @@
           <li><span class="tag">definition</span> Lipman et al., ICLR 2023. <a href="https://arxiv.org/abs/2210.02747" target="_blank" rel="noopener">arXiv:2210.02747</a>. Eq. 8 defines the marginal vector field as this weighted average, built from conditional vector fields \(u_t(x \mid x_1)\).</li>
           <li><span class="tag">conditional expectation form</span> Liu, Gong, Liu, ICLR 2023. <a href="https://arxiv.org/abs/2209.03003" target="_blank" rel="noopener">arXiv:2209.03003</a>. The rectified-flow field \(\mathbb{E}[X_1 - X_0 \mid X_t = z]\), the same object in their time convention.</li>
         </ol>
+      </section>
+    </article>
+
+    <!-- ============ BOARD 5 ============ -->
+    <article class="board" id="b5" data-n="5" data-label="5 · the claim">
+      <div>
+        <p class="eyebrow">Board 5 · Part 2: the marginal velocity field</p>
+        <h2>The marginal field achieves the goal</h2>
+      </div>
+
+      <div class="hero-eq">
+        <div class="eq">\[ \frac{d}{dt}\class{sym-z}{y}(t) = v\big(\class{sym-z}{y}(t), \class{sym-t}{t}\big), \quad \class{sym-z}{y}(1) \sim \mathcal{N}(0, I_d) \quad\Longrightarrow\quad \class{sym-z}{y}(t) \sim p_t \ \text{ for every } t \in [0,1] \]</div>
+        <p class="src-note">Here \(v\) is Board 4's marginal velocity field and \(p_t\) is Board 2's cloud at time \(t\). At \(t = 0\) this reads \(y(0) \sim p_{\text{data}}\): exactly Board 3's goal.</p>
+      </div>
+
+      <section>
+        <h3>What the claim says</h3>
+        <div class="prose">
+          <p>There are two families of curves on these boards, and at every time they produce the same cloud of points.</p>
+          <ul class="habits">
+            <li><b>Board 2's curves</b><span>Draw a pair \((x, \epsilon)\) and follow \(z_t = a_t x + b_t \epsilon\). Over many pairs, the points \(z_t\) at time \(t\) are distributed as \(p_t\). This is how \(p_t\) was defined. These curves cross each other, and each one needs its \(x\) in advance.</span></li>
+            <li><b>The ODE's curves</b><span>Draw only \(\epsilon\), set \(y(1) = \epsilon\), and follow the marginal field \(v\) backwards. These curves never cross. Instead of starting from a given \(x\), each one determines its data point from the ODE solution: the end point \(y(0)\).</span></li>
+          </ul>
+          <p>The claim: over many draws of \(\epsilon\), the points \(y(t)\) are also distributed as \(p_t\), at every \(t\). Individual curves differ; the clouds agree. The "field that works" on Board 3 was this \(v\), computed exactly for that toy data.</p>
+        </div>
+      </section>
+
+      <section>
+        <h3>See it with \(d = 1\)</h3>
+        <div class="probe-wrap">
+          <svg id="claim" viewBox="0 0 600 360" role="img" aria-label="Straight curves from data pairs and ODE curves from noise, with histograms of both at a chosen time on either side of a vertical line, compared with the exact density p_t"></svg>
+        </div>
+        <div class="demo-controls claim-controls">
+          <label for="cl-t">\(t\) <input id="cl-t" type="range" min="0" max="1" step="0.005" value="0.6"><span class="tval" id="cl-tval">0.60</span></label>
+          <div class="btnrow">
+            <button class="btn" id="cl-play" type="button">Play from t = 1 to 0</button>
+          </div>
+          <label for="cl-lines"><input id="cl-lines" type="checkbox" checked> show Board 2's curves</label>
+          <label for="cl-ode"><input id="cl-ode" type="checkbox" checked> show the ODE's curves</label>
+        </div>
+        <p class="readout" id="cl-read"></p>
+        <p>Horizontal is \(t\), vertical is the one coordinate of \(\mathbb{R}^1\). Data is two clusters, as on Board 4. At the amber line, the histogram on its <b>left</b> is 2,000 points \(z_t\) from Board 2's curves (2,000 random pairs); the histogram on its <b>right</b> is 2,000 points \(y(t)\) from the ODE (2,000 noise draws, no data used). The dashed outline on both sides is the exact \(p_t\). Grey lines are a sample of Board 2's curves; purple lines are a sample of the ODE's curves.</p>
+        <p>Drag \(t\) or press Play: the grey lines cross freely while the purple ones bend around each other, yet the two histograms keep matching each other and \(p_t\). The ODE is solved with an accurate numerical method here; Board 6 covers how it is solved in practice.</p>
+      </section>
+
+      <section>
+        <h3>Where to find the proof</h3>
+        <div class="prose">
+          <p>This walkthrough does not prove the claim. The proofs are in the sources below, which also state the regularity conditions they assume.</p>
+          <ol class="refs">
+            <li>Lipman et al., “Flow Matching for Generative Modeling,” ICLR 2023. <a href="https://arxiv.org/abs/2210.02747" target="_blank" rel="noopener">arXiv:2210.02747</a>. Theorem 1, with its proof in Appendix A. Their time runs the other way (noise at \(t = 0\)).</li>
+            <li>Lipman et al., “Flow Matching Guide and Code,” 2024. <a href="https://arxiv.org/abs/2412.06264" target="_blank" rel="noopener">arXiv:2412.06264</a>. The same result with its assumptions spelled out, and background on flows and the continuity equation.</li>
+            <li>Liu, Gong, Liu, “Flow Straight and Fast,” ICLR 2023. <a href="https://arxiv.org/abs/2209.03003" target="_blank" rel="noopener">arXiv:2209.03003</a>. The marginal-preserving property of the rectified flow, by a different argument.</li>
+          </ol>
+        </div>
+      </section>
+
+      <section>
+        <h3>Check yourself</h3>
+        <details class="q">
+          <summary>1. The two histograms match, so why can't the ODE's curves simply be Board 2's curves?</summary>
+          <div class="ans"><p>Board 2's curves cross: two pairs can be at the same point at the same time with different velocities. A single field \(v(y,t)\) gives one velocity per point and time, so its solution curves cannot do that. The ODE has to reroute the mass along non-crossing curves, and the claim is that it can do so while keeping every cloud \(p_t\) the same.</p></div>
+        </details>
+        <details class="q">
+          <summary>2. If generation started from \(y(1) \sim \mathcal{N}(0, 4I)\) instead, would \(y(0)\) still be distributed like \(p_{\text{data}}\)?</summary>
+          <div class="ans"><p>The claim gives no such guarantee. It needs the starting cloud to be \(p_1 = \mathcal{N}(0, I)\), the cloud the field was built from. Start from a different cloud and, in general, you end at a different one.</p></div>
+        </details>
       </section>
     </article>
 
@@ -1060,5 +1129,130 @@ const SCHEDULES = {
   svg.addEventListener('pointerup', () => { dragging = false; });
   svg.addEventListener('pointercancel', () => { dragging = false; });
   update();
+})();
+// ---------- board 5: same clouds, different curves (d = 1) ----------
+(function () {
+  const svg = document.getElementById('claim');
+  if (!svg) return;
+  const el = svgEl(svg);
+  const r = makeRng(53);
+  const MU = [-1.8, 1.8], S = 0.5, S2 = S * S;
+  const phi = u => Math.exp(-u * u / 2) / Math.sqrt(2 * Math.PI);
+  // exact marginal field for this mixture, linear schedule
+  function vfield(z, t) {
+    const tt = Math.max(t, 1e-4), a = 1 - tt, b = tt, vk = a * a * S2 + b * b;
+    let num = 0, den = 0;
+    for (const m of MU) {
+      const w = Math.exp(-((z - a * m) ** 2) / (2 * vk));
+      num += w * (m + (a * S2 / vk) * (z - a * m)); den += w;
+    }
+    return (z - num / den) / tt;
+  }
+  const ptDensity = (z, t) => { const a = 1 - t, b = t, vk = a * a * S2 + b * b; return MU.reduce((s, m) => s + 0.5 * phi((z - a * m) / Math.sqrt(vk)) / Math.sqrt(vk), 0); };
+
+  const N = 2000, STEPS = 200, SHOWN = 36;
+  const pairs = Array.from({ length: N }, () => ({ x: MU[r.rand() < 0.5 ? 0 : 1] + S * r.gauss(), e: r.gauss() }));
+  // ODE from fresh noise (independent of the pairs), RK4 backwards from t = 1
+  const ode = Array.from({ length: N }, () => {
+    const p = new Float64Array(STEPS + 1); let z = r.gauss(); p[0] = z; const h = -1 / STEPS;
+    for (let k = 0; k < STEPS; k++) {
+      const t = 1 + k * h;
+      const k1 = vfield(z, t), k2 = vfield(z + h / 2 * k1, t + h / 2), k3 = vfield(z + h / 2 * k2, t + h / 2), k4 = vfield(z + h * k3, t + h);
+      z += h / 6 * (k1 + 2 * k2 + 2 * k3 + k4); p[k + 1] = z;
+    }
+    return p;
+  });
+
+  const L = 30, R = 570, T = 14, B = 320, ZMAX = 3.8, HW = 62;
+  const X = t => L + (R - L) * t, Y = z => T + (B - T) * (ZMAX - z) / (2 * ZMAX);
+  const lab = (x, y, s, anchor, col) => { el('text', { x, y, 'text-anchor': anchor || 'middle', 'font-size': 11, fill: col || 'var(--muted)', 'font-family': 'var(--f-mono)' }).textContent = s; };
+  el('line', { x1: L, x2: R, y1: Y(0), y2: Y(0), stroke: 'var(--rule)', 'stroke-width': 1 });
+  el('line', { x1: L, x2: L, y1: T, y2: B, stroke: 'var(--c-x)', 'stroke-width': 1.2 });
+  el('line', { x1: R, x2: R, y1: T, y2: B, stroke: 'var(--c-eps)', 'stroke-width': 1.2 });
+  lab(L, B + 16, 't = 0'); lab(R, B + 16, 't = 1'); lab((L + R) / 2, B + 16, 't →');
+  lab(L + 4, T + 10, 'data', 'start', 'var(--c-x)'); lab(R - 4, T + 10, 'noise', 'end', 'var(--c-eps)');
+
+  const defs = el('defs', {});
+  const cp = el('clipPath', { id: 'claim-clip' }, defs);
+  el('rect', { x: L, y: T, width: R - L, height: B - T }, cp);
+  const gLines = el('g', { stroke: 'var(--muted)', 'stroke-width': 1, opacity: 0.4, 'clip-path': 'url(#claim-clip)' });
+  pairs.slice(0, SHOWN).forEach(p => el('line', { x1: X(0), y1: Y(p.x), x2: X(1), y2: Y(p.e) }, gLines));
+  const gOde = el('g', { fill: 'none', stroke: 'var(--c-z)', 'stroke-width': 1.2, opacity: 0.75, 'clip-path': 'url(#claim-clip)' });
+  ode.slice(0, SHOWN).forEach(p => {
+    let d = ''; for (let k = 0; k <= STEPS; k += 2) d += (k ? 'L' : 'M') + X(1 - k / STEPS).toFixed(1) + ' ' + Y(p[k]).toFixed(1);
+    el('path', { d }, gOde);
+  });
+  const band = el('rect', { y: T, height: B - T, fill: 'var(--panel)', opacity: 0.8 });
+  const tLine = el('line', { y1: T, y2: B, stroke: 'var(--c-t)', 'stroke-width': 1.6 });
+  const histL = el('path', { fill: 'var(--muted)', 'fill-opacity': 0.55 });
+  const histR = el('path', { fill: 'var(--c-z)', 'fill-opacity': 0.55 });
+  const exact = el('path', { fill: 'none', stroke: 'var(--ink)', 'stroke-width': 1.4, 'stroke-dasharray': '4 3' });
+  const capL = el('text', { 'text-anchor': 'end', 'font-size': 10.5, fill: 'var(--muted)', 'font-family': 'var(--f-mono)' });
+  const capR = el('text', { 'text-anchor': 'start', 'font-size': 10.5, fill: 'var(--c-z)', 'font-family': 'var(--f-mono)' });
+  capL.textContent = 'Board 2 curves'; capR.textContent = 'ODE curves';
+
+  const slider = document.getElementById('cl-t'), tval = document.getElementById('cl-tval'), read = document.getElementById('cl-read');
+  const linesBox = document.getElementById('cl-lines'), odeBox = document.getElementById('cl-ode'), play = document.getElementById('cl-play');
+  read.style.whiteSpace = 'pre-wrap';
+  const BINS = 40, BW = 2 * ZMAX / BINS;
+  const stats = a => { const m = a.reduce((s, v) => s + v, 0) / a.length; return [m, Math.sqrt(a.reduce((s, v) => s + (v - m) ** 2, 0) / a.length)]; };
+
+  function hist(vals) {
+    const c = new Array(BINS).fill(0);
+    vals.forEach(v => { const i = Math.floor((v + ZMAX) / BW); if (i >= 0 && i < BINS) c[i]++; });
+    return c.map(n => n / (vals.length * BW));
+  }
+  function draw() {
+    const t = Number(slider.value), k = Math.round((1 - t) * STEPS), x0 = X(t);
+    tval.textContent = t.toFixed(2);
+    gLines.style.display = linesBox.checked ? '' : 'none';
+    gOde.style.display = odeBox.checked ? '' : 'none';
+    const zt = pairs.map(p => (1 - t) * p.x + t * p.e), yt = ode.map(p => p[k]);
+    const hl = hist(zt), hr = hist(yt);
+    const zs = []; for (let z = -ZMAX; z <= ZMAX + 1e-9; z += 0.03) zs.push(z);
+    const ex = zs.map(z => ptDensity(z, t));
+    const peak = Math.max(...ex, ...hl, ...hr);
+    const w = d => HW * d / peak;
+    band.setAttribute('x', x0 - HW - 4); band.setAttribute('width', 2 * HW + 8);
+    tLine.setAttribute('x1', x0); tLine.setAttribute('x2', x0);
+    let dl = '', dr = '';
+    for (let i = 0; i < BINS; i++) {
+      const yTop = Y(-ZMAX + (i + 1) * BW), yBot = Y(-ZMAX + i * BW);
+      dl += `M${x0} ${yTop}H${(x0 - w(hl[i])).toFixed(1)}V${yBot}H${x0}Z`;
+      dr += `M${x0} ${yTop}H${(x0 + w(hr[i])).toFixed(1)}V${yBot}H${x0}Z`;
+    }
+    histL.setAttribute('d', dl); histR.setAttribute('d', dr);
+    exact.setAttribute('d', zs.map((z, i) => (i ? 'L' : 'M') + (x0 - w(ex[i])).toFixed(1) + ' ' + Y(z).toFixed(1)).join('') +
+      zs.map((z, i) => (i ? 'L' : 'M') + (x0 + w(ex[i])).toFixed(1) + ' ' + Y(z).toFixed(1)).join(''));
+    capL.setAttribute('x', x0 - 6); capL.setAttribute('y', B - 6);
+    capR.setAttribute('x', x0 + 6); capR.setAttribute('y', B - 6);
+    const [m1, s1] = stats(zt), [m2, s2] = stats(yt);
+    const a = 1 - t, exSd = Math.sqrt(a * a * (1.8 * 1.8 + S2) + t * t);
+    read.textContent = `t = ${t.toFixed(2)}\n` +
+      `Board 2 curves (left):  mean ${m1.toFixed(2)}, std ${s1.toFixed(2)}\n` +
+      `ODE curves (right):     mean ${m2.toFixed(2)}, std ${s2.toFixed(2)}\n` +
+      `exact p_t (dashed):     mean 0.00, std ${exSd.toFixed(2)}`;
+  }
+
+  let anim = null;
+  function stop() { if (anim) cancelAnimationFrame(anim); anim = null; play.textContent = 'Play from t = 1 to 0'; }
+  play.addEventListener('click', () => {
+    if (anim) { stop(); return; }
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { slider.value = 0; draw(); return; }
+    if (Number(slider.value) <= 0 || !anim) slider.value = 1;
+    play.textContent = 'Pause';
+    let last = performance.now();
+    const tick = now => {
+      const t = Math.max(0, Number(slider.value) - (now - last) / 5000);
+      last = now; slider.value = t; draw();
+      if (t <= 0) { stop(); return; }
+      anim = requestAnimationFrame(tick);
+    };
+    anim = requestAnimationFrame(tick);
+  });
+  slider.addEventListener('input', () => { stop(); draw(); });
+  linesBox.addEventListener('change', draw);
+  odeBox.addEventListener('change', draw);
+  draw();
 })();
 </script>
