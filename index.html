@@ -157,6 +157,12 @@
   details.aside .aside-body > * { min-width: 0; }
   .toc-note { color: var(--muted); }
   .prose { display: grid; gap: 10px; min-width: 0; }
+  ol.steps { margin: 0; padding-left: 1.4em; display: grid; gap: 8px; max-width: 72ch; }
+  .probe-wrap { overflow-x: auto; background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 8px; }
+  #probe { width: 100%; min-width: 640px; height: auto; display: block; }
+  #probe .row { cursor: default; outline: none; }
+  #probe .hit { cursor: crosshair; touch-action: none; }
+  .probe-side { max-width: 72ch; }
   #curves, #sched, #flow { width: 100%; max-width: 360px; height: auto; display: block; background: var(--bg); border-radius: 4px; }
   .demo-controls select { font: 0.85rem var(--f-body); padding: 4px 6px; border: 1px solid var(--rule); border-radius: 4px; background: var(--bg); color: var(--ink); }
   .demo-controls select:focus-visible, .demo-controls input:focus-visible, .btn:focus-visible { outline: 2px solid var(--c-z); outline-offset: 2px; }
@@ -428,6 +434,89 @@
       </section>
     </article>
 
+    <!-- ============ BOARD 4 ============ -->
+    <article class="board" id="b4" data-n="4" data-label="4 · the marginal field">
+      <div>
+        <p class="eyebrow">Board 4 · Part 2: the marginal velocity field</p>
+        <h2>Average the velocities of all curves through a point</h2>
+      </div>
+
+      <div class="hero-eq">
+        <div class="eq">\[ v(\class{sym-z}{z}, \class{sym-t}{t}) = \frac{\displaystyle\int \big(a_t'\,\class{sym-x}{x} + b_t'\,\class{sym-eps}{\epsilon}\big)\; p_{\text{data}}(\class{sym-x}{x})\,\varphi(\class{sym-eps}{\epsilon})\; d\class{sym-x}{x}}{\displaystyle\int p_{\text{data}}(\class{sym-x}{x})\,\varphi(\class{sym-eps}{\epsilon})\; d\class{sym-x}{x}}, \]
+        \[ \text{where} \quad \class{sym-eps}{\epsilon} = \class{sym-eps}{\epsilon_{z,t}}(\class{sym-x}{x}) = \frac{\class{sym-z}{z} - a_t \class{sym-x}{x}}{b_t} \]</div>
+        <p class="src-note">Defined for every point \(z \in \mathbb{R}^d\) and time \(t \in (0, 1]\). It is called the <em>marginal</em> velocity field.</p>
+      </div>
+
+      <section>
+        <h3>In words</h3>
+        <ol class="steps">
+          <li><b>Fix a point and a time.</b> Pick any \(z \in \mathbb{R}^d\) and \(t \in (0,1]\). This is a plain point, not a curve.</li>
+          <li><b>Every data value gives exactly one curve through it.</b> A curve from Board 2 passes through \(z\) at time \(t\) when \(a_t x + b_t \epsilon = z\). So once \(x\) is chosen, the noise is forced: \(\epsilon = \epsilon_{z,t}(x) = (z - a_t x)/b_t\).</li>
+          <li><b>Each of those curves has a velocity there:</b> \(a_t' x + b_t' \epsilon\), Board 2's \(v_t\) for that pair.</li>
+          <li><b>Average the velocities, weighted by how likely each curve is.</b> Board 2: a pair's density is \(p_{\text{data}}(x)\,\varphi(\epsilon)\). Dividing by the total weight makes the weights sum to 1.</li>
+        </ol>
+        <p>One sentence ahead: Board 5 shows that this \(v\) is a field that achieves Board 3's goal.</p>
+      </section>
+
+      <section>
+        <h3>See it with \(d = 1\)</h3>
+        <div class="probe-wrap">
+          <svg id="probe" viewBox="0 0 720 470" role="img" aria-label="Thirteen evenly spaced data values on the left, each with the one straight curve that passes through a draggable probe point and continues to the noise value it needs. A table to the left lists each curve's noise, velocity, data density, noise density and weight."></svg>
+        </div>
+        <div class="demo-side probe-side">
+          <p class="readout" id="probe-read"></p>
+          <p><b>Drag the probe</b> (the open circle) anywhere in the plot. <b>Hover over a row or a data value</b> to pick out its curve. Horizontal is \(t\), vertical is the single coordinate of \(\mathbb{R}^1\); data values sit at \(t = 0\) and the noise each curve needs sits at \(t = 1\). Line thickness shows each curve's weight. The dark arrow at the probe is the weighted average of the curves' velocities: the marginal velocity \(v(z,t)\). Hovering a row also shows bars reading \(p_{\text{data}}(x)\) and \(\varphi(\epsilon)\) off the dashed density curves in the margins.</p>
+        </div>
+        <ul class="habits">
+          <li><b>Discrete for clarity</b><span>The demo uses 13 evenly spaced data values so that each curve can be seen and listed. The true \(v(z,t)\) is the integral above; because the values are evenly spaced, the weighted sum is a Riemann sum for it. The readout shows both.</span></li>
+          <li><b>A definition, not a method</b><span>This computation needs \(p_{\text{data}}\), which in practice is unknown. It defines what \(v\) <em>is</em>. Part 3 shows how a network learns \(v\) without ever computing this average.</span></li>
+        </ul>
+      </section>
+
+      <section>
+        <h3>Notation in the sources</h3>
+        <div class="prose">
+          <p>Papers usually write the field as \(v(z_t, t)\) rather than \(v(z, t)\), using the curve's name for a plain point. They also write the definition as a conditional expectation, \(v(z, t) = \mathbb{E}[\,v_t \mid z_t = z\,]\): the average of the curve velocity \(v_t\) over the random pairs whose curve is at \(z\) at time \(t\). That is the same average as above.</p>
+          <p>Lipman et al. build the same field from "conditional vector fields" \(u_t(x \mid x_1)\). Their \(u_t(x \mid x_1)\) is the velocity of the curve from data point \(x_1\) through the point \(x\): the quantity in step 3, in their letters.</p>
+        </div>
+      </section>
+
+      <details class="aside" id="aside-fineprint">
+        <summary><span class="aside-title">Fine print: the weights</span><span class="aside-tag">aside</span></summary>
+        <div class="aside-body">
+          <div class="formal">
+            <p><b>No extra factor.</b> Following the definition of a conditional density literally, the weight of \(x\) is \(p_{\text{data}}(x)\) times the density of \(z_t\) given \(x\), which is \(\varphi(\epsilon_{z,t}(x)) / b_t^{d}\) (a change of variables from \(\epsilon\) to \(z\)). The factor \(b_t^{-d}\) is the same for every \(x\), so it cancels when the weights are normalized.</p>
+          </div>
+          <div class="formal">
+            <p><b>Indexing by \(\epsilon\) instead.</b> The curves through \((z,t)\) could equally be listed by their noise end \(\epsilon\), with \(x = (z - b_t\epsilon)/a_t\). The change of variables again contributes only a constant factor, so the average is the same. Listing by \(x\) is a choice.</p>
+          </div>
+          <div class="formal">
+            <p><b>Why \(t = 0\) is excluded.</b> At \(t = 0\), \(b_0 = 0\): every curve through \(z\) starts at \(x = z\), whatever its noise, so there is no single forced \(\epsilon\) and the formula divides by zero.</p>
+          </div>
+        </div>
+      </details>
+
+      <section>
+        <h3>Check yourself</h3>
+        <details class="q">
+          <summary>1. Linear schedule, \(d = 1\), two equally likely data values \(x = \pm 2\). What is \(v(0, t)\)?</summary>
+          <div class="ans"><p>0. With the linear schedule, the curve from \(x\) through \((z,t)\) has velocity \(\epsilon - x = (z - x)/t\). At \(z = 0\) that is \(-2/t\) for \(x = 2\) and \(+2/t\) for \(x = -2\). By symmetry the two curves have equal weight, so the average is 0, even though neither curve is at rest.</p></div>
+        </details>
+        <details class="q">
+          <summary>2. Why not just average the velocities equally, without the weights?</summary>
+          <div class="ans"><p>Some curves through the probe need very unlikely noise (far out in the tails of \(\varphi\)), or start at data values that hardly occur. An equal average would count them as much as the typical curves. In the demo, drag the probe near one cluster at small \(t\) and compare the row weights: almost all of the weight sits on a few curves.</p></div>
+        </details>
+      </section>
+
+      <section>
+        <h3>Sources for this board</h3>
+        <ol class="refs">
+          <li><span class="tag">definition</span> Lipman et al., ICLR 2023. <a href="https://arxiv.org/abs/2210.02747" target="_blank" rel="noopener">arXiv:2210.02747</a>. Eq. 8 defines the marginal vector field as this weighted average, built from conditional vector fields \(u_t(x \mid x_1)\).</li>
+          <li><span class="tag">conditional expectation form</span> Liu, Gong, Liu, ICLR 2023. <a href="https://arxiv.org/abs/2209.03003" target="_blank" rel="noopener">arXiv:2209.03003</a>. The rectified-flow field \(\mathbb{E}[X_1 - X_0 \mid X_t = z]\), the same object in their time convention.</li>
+        </ol>
+      </section>
+    </article>
+
   </main>
 
   <aside class="ledger" id="ledger" aria-label="Type ledger">
@@ -481,6 +570,14 @@
     <div class="entry" data-since="3">
       <div class="sig">\(\class{sym-z}{y}\)<span class="ty">: [0,1] → ℝ^d</span></div>
       <div class="say">A solution curve of \(\frac{d}{dt}y(t) = v(y(t), t)\). Started at \(y(1) = \epsilon\); its end \(y(0)\) is a generated sample.</div>
+    </div>
+    <div class="entry" data-since="4">
+      <div class="sig">\(\class{sym-eps}{\epsilon_{z,t}}\)<span class="ty">: ℝ^d → ℝ^d</span></div>
+      <div class="say">\(x \mapsto (z - a_t x)/b_t\): the noise a curve from \(x\) needs in order to pass through \(z\) at time \(t\). This walkthrough's name; papers write the fraction out.</div>
+    </div>
+    <div class="entry" data-since="4">
+      <div class="sig">\(v(z,t)\)<span class="ty">: ℝ^d × (0,1] → ℝ^d</span></div>
+      <div class="say">The marginal velocity field: the weighted average, over \(x\), of the velocities of the curves through \((z,t)\), with weights \(\propto p_{\text{data}}(x)\,\varphi(\epsilon_{z,t}(x))\). Also written \(\mathbb{E}[v_t \mid z_t = z]\).</div>
     </div>
   </aside>
 </div>
@@ -795,5 +892,173 @@ const SCHEDULES = {
   arrowsBox.addEventListener('change', draw);
   trailsBox.addEventListener('change', draw);
   draw();
+})();
+// ---------- board 4: curves through a probe, d = 1, evenly spaced x ----------
+(function () {
+  const svg = document.getElementById('probe');
+  if (!svg) return;
+  const el = svgEl(svg);
+  const phi = u => Math.exp(-u * u / 2) / Math.sqrt(2 * Math.PI);
+  const pdata = x => 0.5 * phi((x + 1.8) / 0.5) / 0.5 + 0.5 * phi((x - 1.8) / 0.5) / 0.5;
+  const XS = []; for (let i = 0; i <= 12; i++) XS.push(3 - 0.5 * i);   // top to bottom: 3 … −3
+
+  const T = 64, B = 400, X0 = 430, X1 = 670, ZMAX = 3.6, BULGE = 38;
+  const Y = z => T + (B - T) * (ZMAX - z) / (2 * ZMAX), Xt = t => X0 + (X1 - X0) * t;
+  const tOf = px => (px - X0) / (X1 - X0), zOf = py => ZMAX - (py - T) * 2 * ZMAX / (B - T);
+  // right edge of each column; the last two are the ones the bracket groups
+  const COLS = [
+    { h: 'x', x: 28 }, { h: 'ε needed', x: 88 }, { h: 'p_data(x)', x: 152 },
+    { h: 'φ(ε)', x: 206 }, { h: 'weight', h2: '∝ p_data(x)·φ(ε)', x: 292, col: 'var(--c-t)' },
+    { h: 'velocity', h2: '= ε − x', x: 352, col: 'var(--c-z)' }
+  ];
+  const mono = { 'font-size': 11, 'font-family': 'var(--f-mono)' };
+  const txt = (x, y, s, attrs, parent) => { const n = el('text', Object.assign({ x, y, 'text-anchor': 'end', fill: 'var(--ink)' }, mono, attrs || {}), parent); n.textContent = s; return n; };
+
+  COLS.forEach(c => {
+    txt(c.x, 36, c.h, { fill: c.col || 'var(--muted)' });
+    if (c.h2) txt(c.x, 49, c.h2, { fill: c.col || 'var(--muted)', 'font-size': 9.5 });
+  });
+  el('line', { x1: 0, x2: COLS[5].x + 4, y1: 55, y2: 55, stroke: 'var(--rule)', 'stroke-width': 1 });
+
+  // plot frame
+  const defs = el('defs', {});
+  const cp = el('clipPath', { id: 'probe-clip' }, defs);
+  el('rect', { x: X0, y: T - 6, width: X1 - X0, height: B - T + 12 }, cp);
+  el('line', { x1: X0, x2: X0, y1: T - 6, y2: B + 6, stroke: 'var(--c-x)', 'stroke-width': 1.2 });
+  el('line', { x1: X1, x2: X1, y1: T - 6, y2: B + 6, stroke: 'var(--c-eps)', 'stroke-width': 1.2 });
+  el('line', { x1: X0, x2: X1, y1: Y(0), y2: Y(0), stroke: 'var(--rule)', 'stroke-width': 1 });
+  txt(X0 - BULGE, 14, 'p_data, data x (t = 0)', { 'text-anchor': 'start', fill: 'var(--c-x)' });
+  txt(716, 30, 'φ, noise ε (t = 1)', { 'text-anchor': 'end', fill: 'var(--c-eps)' });
+  txt((X0 + X1) / 2, B + 22, 't →', { 'text-anchor': 'middle', fill: 'var(--muted)' });
+
+  // the two densities in the margins, as dashed outlines
+  const zs = []; for (let z = -ZMAX; z <= ZMAX + 1e-9; z += 0.03) zs.push(z);
+  const PMAX = pdata(1.8), FMAX = phi(0);
+  el('path', { d: zs.map((z, i) => (i ? 'L' : 'M') + (X0 - BULGE * pdata(z) / PMAX).toFixed(1) + ' ' + Y(z).toFixed(1)).join(''), fill: 'none', stroke: 'var(--c-x)', 'stroke-width': 1.2, 'stroke-dasharray': '3 3' });
+  el('path', { d: zs.map((z, i) => (i ? 'L' : 'M') + (X1 + BULGE * phi(z) / FMAX).toFixed(1) + ' ' + Y(z).toFixed(1)).join(''), fill: 'none', stroke: 'var(--c-eps)', 'stroke-width': 1.2, 'stroke-dasharray': '3 3' });
+
+  // bracket under the weight and velocity columns
+  const bx0 = COLS[4].x - 60, bx1 = COLS[5].x + 2, by = Y(-3) + 18;
+  el('path', { d: `M${bx0} ${by - 6} V${by} H${bx1} V${by - 6} M${(bx0 + bx1) / 2} ${by} V${by + 6}`, fill: 'none', stroke: 'var(--ink)', 'stroke-width': 1.3 });
+  txt(bx1, by + 20, 'weighted average defines', { fill: 'var(--ink)' });
+  const bracketVal = txt(bx1, by + 34, '', { fill: 'var(--c-z)', 'font-weight': 600 });
+
+  // drag surface for the probe (under the curves so rows stay hoverable)
+  const hit = el('rect', { x: X0, y: T - 6, width: X1 - X0, height: B - T + 12, fill: 'transparent', class: 'hit' });
+
+  const gLines = el('g', { 'clip-path': 'url(#probe-clip)', fill: 'none' });
+  const gEps = el('g', { 'clip-path': 'url(#probe-clip)' });
+  const rows = XS.map((x, i) => {
+    const y = Y(x);
+    const g = el('g', { class: 'row', tabindex: 0, role: 'button', 'aria-label': `curve from x = ${x}` });
+    const bg = el('rect', { x: 0, y: y - 11, width: X0 + 8, height: 22, fill: 'transparent', rx: 3 }, g);
+    const cells = COLS.map(c => txt(c.x, y + 4, '', {}, g));
+    el('line', { x1: COLS[5].x + 6, x2: X0 - BULGE - 4, y1: y, y2: y, stroke: 'var(--rule)', 'stroke-width': 1, 'stroke-dasharray': '2 3' }, g);
+    const dot = el('circle', { cx: X0, cy: y, r: 4.5, fill: 'var(--c-x)' }, g);
+    const line = el('line', { x1: X0, y1: y, x2: X1, y2: y, 'stroke-linecap': 'round' }, gLines);
+    const edot = el('circle', { cx: X1, cy: y, r: 3.5, fill: 'var(--c-eps)' }, gEps);
+    g.addEventListener('pointerenter', () => setActive(i));
+    g.addEventListener('pointerleave', () => setActive(null));
+    g.addEventListener('focus', () => setActive(i));
+    g.addEventListener('blur', () => setActive(null));
+    return { x, y, g, bg, cells, dot, line, edot };
+  });
+  // "sample" bars for the highlighted curve, drawn above the row highlight
+  const barX = el('line', { stroke: 'var(--c-x)', 'stroke-width': 6, 'stroke-linecap': 'butt' });
+  const barE = el('line', { stroke: 'var(--c-eps)', 'stroke-width': 6, 'stroke-linecap': 'butt' });
+  const gArrow = el('g', {});
+  const probe = el('circle', { r: 7, fill: 'var(--panel)', stroke: 'var(--ink)', 'stroke-width': 2, class: 'hit' });
+
+  const read = document.getElementById('probe-read');
+  read.style.whiteSpace = 'pre-wrap';
+  let pt = { t: 0.5, z: 0.6 }, active = null, state = null;
+
+  const fmtDen = v => v >= 0.01 ? v.toFixed(3) : (v === 0 ? '0' : v.toExponential(1));
+  const fmtW = w => w >= 0.001 ? (100 * w).toFixed(1) + '%' : '<0.1%';
+
+  function compute() {
+    const t = pt.t, z = pt.z, a = 1 - t, b = t;
+    const list = XS.map(x => {
+      const e = (z - a * x) / b, vel = -x + e;        // a' = −1, b' = 1
+      const px = pdata(x), pe = phi(e);
+      return { e, vel, px, pe, w: px * pe };
+    });
+    const W = list.reduce((s, r) => s + r.w, 0) || 1;
+    list.forEach(r => { r.w /= W; });
+    const vDisc = list.reduce((s, r) => s + r.w * r.vel, 0);
+    let num = 0, den = 0;
+    for (let x = -8; x <= 8; x += 0.002) { const e = (z - a * x) / b, w = pdata(x) * phi(e); num += w * (e - x); den += w; }
+    return { list, vDisc, vExact: num / den };
+  }
+  // velocity arrow at the probe, drawn like the probe: dark core with a light outline
+  function arrow(v) {
+    while (gArrow.firstChild) gArrow.removeChild(gArrow.firstChild);
+    const cx = Xt(pt.t), cy = Y(pt.z);
+    const dx = X1 - X0, dy = -v * (B - T) / (2 * ZMAX), n = Math.hypot(dx, dy), ux = dx / n, uy = dy / n, L = 60;
+    const x2 = cx + ux * L, y2 = cy + uy * L;
+    const head = `M${x2 + 3 * ux} ${y2 + 3 * uy} L${x2 - 10 * ux - 6 * uy} ${y2 - 10 * uy + 6 * ux} L${x2 - 10 * ux + 6 * uy} ${y2 - 10 * uy - 6 * ux} Z`;
+    el('line', { x1: cx, y1: cy, x2: x2 - 6 * ux, y2: y2 - 6 * uy, stroke: 'var(--panel)', 'stroke-width': 7.5, 'stroke-linecap': 'round' }, gArrow);
+    el('path', { d: head, fill: 'var(--ink)', stroke: 'var(--panel)', 'stroke-width': 2.5, 'stroke-linejoin': 'round', 'paint-order': 'stroke' }, gArrow);
+    el('line', { x1: cx, y1: cy, x2: x2 - 6 * ux, y2: y2 - 6 * uy, stroke: 'var(--ink)', 'stroke-width': 3, 'stroke-linecap': 'round' }, gArrow);
+    el('path', { d: head, fill: 'var(--ink)' }, gArrow);
+  }
+  function paint() {
+    const wmax = Math.max(...state.list.map(r => r.w));
+    rows.forEach((r, i) => {
+      const d = state.list[i], rel = d.w / wmax, on = active === i, dim = active !== null && !on;
+      r.line.setAttribute('x2', X1); r.line.setAttribute('y2', Y(d.e));
+      r.edot.setAttribute('cy', Y(d.e));
+      r.line.style.stroke = dim ? 'var(--muted)' : 'var(--c-z)';
+      r.line.style.strokeOpacity = dim ? 0.12 : (on ? 1 : (0.18 + 0.82 * rel).toFixed(2));
+      r.line.style.strokeWidth = on ? 3 : (0.8 + 2.6 * rel).toFixed(2);
+      r.edot.style.opacity = dim ? 0.15 : 1;
+      r.edot.setAttribute('r', on ? 5 : 3.5);
+      r.dot.setAttribute('r', on ? 6 : 4.5);
+      r.dot.style.opacity = dim ? 0.3 : 1;
+      r.bg.style.fill = on ? 'var(--soft)' : 'transparent';
+      r.cells.forEach(c => { c.style.opacity = dim ? 0.35 : 1; c.style.fontWeight = on ? '600' : ''; });
+    });
+    if (active === null) { barX.style.display = 'none'; barE.style.display = 'none'; return; }
+    const d = state.list[active], y = rows[active].y, ye = Y(d.e);
+    barX.style.display = ''; barX.setAttribute('x1', X0); barX.setAttribute('x2', X0 - BULGE * d.px / PMAX); barX.setAttribute('y1', y); barX.setAttribute('y2', y);
+    const inRange = Math.abs(d.e) <= ZMAX;
+    barE.style.display = inRange ? '' : 'none';
+    barE.setAttribute('x1', X1); barE.setAttribute('x2', X1 + BULGE * d.pe / FMAX); barE.setAttribute('y1', ye); barE.setAttribute('y2', ye);
+  }
+  function update() {
+    state = compute();
+    rows.forEach((r, i) => {
+      const d = state.list[i];
+      const vals = [r.x.toFixed(1), d.e.toFixed(2), fmtDen(d.px), fmtDen(d.pe), fmtW(d.w), d.vel.toFixed(2)];
+      r.cells.forEach((c, k) => { c.textContent = vals[k]; });
+    });
+    probe.setAttribute('cx', Xt(pt.t)); probe.setAttribute('cy', Y(pt.z));
+    arrow(state.vDisc);
+    bracketVal.textContent = `v(z, t) ≈ ${state.vDisc.toFixed(2)}`;
+    paint();
+    const sel = active !== null ? state.list[active] : null;
+    read.textContent = `probe: t = ${pt.t.toFixed(2)}, z = ${pt.z.toFixed(2)}\n` +
+      `weighted average of the 13 curves:  v ≈ ${state.vDisc.toFixed(3)}\n` +
+      `exact integral:                    v(z, t) = ${state.vExact.toFixed(3)}` +
+      // always two more lines, so hovering never changes the readout's height
+      (sel ? `\nhighlighted curve: x = ${XS[active].toFixed(1)}, needs ε = ${sel.e.toFixed(2)}` +
+        (Math.abs(sel.e) > ZMAX ? ' (off the chart)' : '') +
+        `\n                   velocity ${sel.vel.toFixed(2)}, weight ${fmtW(sel.w)}`
+        : '\nhover a row or a data value to see one curve\n ');
+  }
+  function setActive(i) { active = i; update(); }
+
+  function move(ev) {
+    const m = svg.getScreenCTM(); if (!m) return;
+    const p = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(m.inverse());
+    pt = { t: Math.min(0.95, Math.max(0.05, tOf(p.x))), z: Math.min(ZMAX - 0.1, Math.max(-ZMAX + 0.1, zOf(p.y))) };
+    update();
+  }
+  let dragging = false;
+  [hit, probe].forEach(n => n.addEventListener('pointerdown', ev => { dragging = true; svg.setPointerCapture(ev.pointerId); move(ev); }));
+  svg.addEventListener('pointermove', ev => { if (dragging) move(ev); });
+  svg.addEventListener('pointerup', () => { dragging = false; });
+  svg.addEventListener('pointercancel', () => { dragging = false; });
+  update();
 })();
 </script>
