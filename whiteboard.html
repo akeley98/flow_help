@@ -1,0 +1,1999 @@
+<meta charset="utf-8">
+<title>Flow Matching Whiteboard</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Spectral:wght@500;600&display=swap">
+<script>
+  window.MathJax = {
+    tex: { inlineMath: [['\\(', '\\)']], displayMath: [['\\[', '\\]']], packages: { '[+]': ['html'] } },
+    svg: { fontCache: 'global' }
+  };
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg-full.js" defer></script>
+<style>
+  /* Layout: a sticky strip of board tabs; the current board on the left, a cumulative type ledger on the right (stacks below on phones).
+     Symbol colours follow the lecture's own figures: data grey-blue, noise red, paths purple; schedules/time in amber. */
+  :root {
+    --bg: #eef1ee;
+    --panel: #fbfcfa;
+    --ink: #1c2320;
+    --muted: #59645f;
+    --rule: #d3dad5;
+    --soft: #e3e8e4;
+    --c-x: #3f5a6e;
+    --c-eps: #b3261e;
+    --c-z: #6447c4;
+    --c-t: #a86200;
+    --warn-bg: #fbf0dc;
+    --warn-rule: #e1b871;
+    --f-display: "Spectral", Georgia, "Times New Roman", serif;
+    --f-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --f-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #131917; --panel: #1b2320; --ink: #e3e9e5; --muted: #98a59f; --rule: #2d3934; --soft: #232d29;
+      --c-x: #a3bccd; --c-eps: #f27a6e; --c-z: #ab97ff; --c-t: #e5a84a;
+      --warn-bg: #2e2617; --warn-rule: #7a5a22;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #131917; --panel: #1b2320; --ink: #e3e9e5; --muted: #98a59f; --rule: #2d3934; --soft: #232d29;
+    --c-x: #a3bccd; --c-eps: #f27a6e; --c-z: #ab97ff; --c-t: #e5a84a;
+    --warn-bg: #2e2617; --warn-rule: #7a5a22;
+    color-scheme: dark;
+  }
+
+  [hidden] { display: none !important; }
+  body { background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: 15.5px; line-height: 1.6; }
+  body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+  .wrap { max-width: 1180px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+
+  header.top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--bg); border-bottom: 1px solid var(--rule); }
+  header.top .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding-block: 12px; }
+  header.top h1 { font-family: var(--f-display); font-weight: 600; font-size: 1.25rem; margin: 0; letter-spacing: 0.005em; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tabs button { font: 500 0.8rem/1 var(--f-mono); padding: 7px 10px; border-radius: 4px; border: 1px solid var(--rule); background: var(--panel); color: var(--muted); cursor: pointer; }
+  .tabs button[aria-current="true"] { color: var(--ink); border-color: var(--ink); }
+  .tabs button:focus-visible, .demo-controls :focus-visible, summary:focus-visible { outline: 2px solid var(--c-z); outline-offset: 2px; }
+  .hint { color: var(--muted); font-size: 0.85rem; margin-left: auto; }
+
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 28px; padding-block: 24px 64px; align-items: start; }
+  @media (max-width: 920px) { .layout { grid-template-columns: minmax(0, 1fr); } .hint { margin-left: 0; } }
+
+  .board { display: grid; gap: 26px; min-width: 0; }
+  .eyebrow { font: 500 0.75rem/1.2 var(--f-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 0 0 6px; }
+  .board h2 { font-family: var(--f-display); font-weight: 600; font-size: 1.9rem; line-height: 1.2; margin: 0; text-wrap: balance; }
+  .board h3 { font-family: var(--f-display); font-weight: 600; font-size: 1.2rem; margin: 0 0 8px; }
+  .board p { margin: 0; max-width: 68ch; }
+  .board section { display: grid; gap: 10px; min-width: 0; }
+
+  .hero-eq { background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 22px 18px 18px; display: grid; gap: 18px; }
+  .hero-eq .eq { font-size: 1.9rem; text-align: center; overflow-x: auto; }
+  .parts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  @media (max-width: 620px) { .parts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .part { border-top: 3px solid var(--k); padding-top: 8px; font-size: 0.9rem; color: var(--muted); }
+  .part b { display: block; color: var(--ink); font-weight: 600; }
+  .part.x { --k: var(--c-x); } .part.eps { --k: var(--c-eps); } .part.t { --k: var(--c-t); } .part.z { --k: var(--c-z); }
+  .src-note { font-size: 0.82rem; color: var(--muted); text-align: right; }
+
+  .sym-x { color: var(--c-x); } .sym-eps { color: var(--c-eps); } .sym-z { color: var(--c-z); } .sym-t { color: var(--c-t); }
+
+  .formal { border-left: 2px solid var(--ink); padding: 2px 0 2px 16px; display: grid; gap: 8px; min-width: 0; }
+  .formal > *, .board > * { min-width: 0; }
+  mjx-container[display="true"] { display: block; max-width: 100%; overflow-x: auto; overflow-y: hidden; padding-block: 2px; }
+
+  .demo { background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 14px; display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); gap: 18px; align-items: center; }
+  @media (max-width: 700px) { .demo { grid-template-columns: minmax(0, 1fr); } }
+  #backproj { touch-action: none; cursor: crosshair; }
+  .lab canvas { width: 100%; max-width: 360px; height: auto; aspect-ratio: 1; display: block; background: var(--bg); border-radius: 4px; }
+  .demo-controls select { font: 0.85rem var(--f-body); padding: 4px 6px; border: 1px solid var(--rule); border-radius: 4px; background: var(--bg); color: var(--ink); }
+  .btnrow { display: flex; flex-wrap: wrap; gap: 8px; }
+  .btn:focus-visible { outline: 2px solid var(--c-z); outline-offset: 2px; }
+  #demo, #sched, #cross, #backproj, #regress, #euler { width: 100%; max-width: 360px; height: auto; display: block; background: var(--bg); border-radius: 4px; }
+  .demo-side { display: grid; gap: 12px; font-size: 0.92rem; min-width: 0; }
+  .demo-controls { display: grid; gap: 10px; }
+  .demo-controls label { display: flex; align-items: center; gap: 10px; }
+  .demo-controls input[type=range] { flex: 1; accent-color: var(--c-t); min-width: 0; }
+  .tval { font: 500 0.95rem var(--f-mono); color: var(--c-t); min-width: 4.5ch; font-variant-numeric: tabular-nums; }
+  .btn { font: 500 0.85rem var(--f-body); padding: 7px 12px; border: 1px solid var(--rule); border-radius: 4px; background: var(--bg); color: var(--ink); cursor: pointer; justify-self: start; }
+  .readout { font: 0.82rem/1.5 var(--f-mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  ul.habits { margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; max-width: 72ch; }
+  ul.habits li { display: grid; grid-template-columns: 9.5em minmax(0, 1fr); gap: 4px 14px; }
+  ul.habits li > b { font-weight: 600; }
+  @media (max-width: 560px) { ul.habits li { grid-template-columns: minmax(0, 1fr); } }
+
+  .warn { background: var(--warn-bg); border: 1px solid var(--warn-rule); border-radius: 6px; padding: 16px; display: grid; gap: 10px; }
+  .tablewrap { overflow-x: auto; }
+  table { border-collapse: collapse; font-size: 0.9rem; min-width: 460px; }
+  th, td { text-align: left; padding: 6px 12px 6px 0; border-bottom: 1px solid var(--warn-rule); vertical-align: top; }
+  th { font-weight: 600; }
+  table.types3 th, table.types3 td { border-bottom-color: var(--rule); }
+  table code { font: 0.82rem var(--f-mono); }
+  #cross { touch-action: none; cursor: crosshair; }
+
+  details.q { border: 1px solid var(--rule); border-radius: 6px; background: var(--panel); padding: 10px 14px; }
+  details.q summary { cursor: pointer; font-weight: 500; }
+  details.q[open] summary { margin-bottom: 8px; }
+  details.q .ans { color: var(--muted); display: grid; gap: 6px; }
+
+  pre.code { margin: 0; padding: 12px 14px; background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; font: 0.8rem/1.6 var(--f-mono); color: var(--ink); overflow-x: auto; max-width: 100%; }
+  .next { border-top: 1px dashed var(--rule); padding-top: 16px; color: var(--muted); }
+  .next b { color: var(--ink); }
+
+  ol.refs { margin: 0; padding-left: 1.3em; display: grid; gap: 6px; font-size: 0.88rem; color: var(--muted); max-width: 80ch; }
+  ol.refs a { color: var(--ink); }
+  ol.refs .tag { font: 500 0.72rem var(--f-mono); color: var(--c-z); }
+
+  aside.ledger { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 72px); background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 16px; display: grid; gap: 4px; max-height: calc(100vh - 100px); overflow-y: auto; min-width: 0; }
+  @media (max-width: 920px) { aside.ledger { position: static; max-height: none; } }
+  aside.ledger h2 { font-family: var(--f-display); font-weight: 600; font-size: 1.1rem; margin: 0; }
+  aside.ledger > p { margin: 0 0 8px; font-size: 0.82rem; color: var(--muted); }
+  .entry { display: grid; gap: 2px; padding: 10px 0; border-top: 1px solid var(--soft); }
+  .entry .sig { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+  .entry .ty { font: 0.8rem/1.4 var(--f-mono); color: var(--ink); }
+  .entry .say { font-size: 0.82rem; color: var(--muted); line-height: 1.45; }
+  .entry.is-new .sig::after { content: "new"; font: 500 0.65rem var(--f-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--c-z); border: 1px solid var(--c-z); border-radius: 3px; padding: 1px 4px; }
+  @media (prefers-reduced-motion: no-preference) { .board { animation: rise 0.25s ease-out; } }
+  @keyframes rise { from { transform: translateY(4px); } to { transform: none; } }
+</style>
+
+<header class="top">
+  <div class="wrap">
+    <h1>Flow Matching Whiteboard</h1>
+    <nav class="tabs" id="tabs" aria-label="Boards"></nav>
+    <span class="hint">One board per turn. Reply in chat with whatever didn't land.</span>
+  </div>
+</header>
+
+<div class="wrap layout">
+  <main id="boards">
+
+    <!-- ============ BOARD 1 ============ -->
+    <article class="board" id="b1" data-n="1" data-label="1 · interpolation">
+      <div>
+        <p class="eyebrow">Board 1 · lecture slides 54–55</p>
+        <h2>Where \(z_t\) comes from</h2>
+      </div>
+
+      <div class="hero-eq">
+        <div class="eq">\[ \class{sym-z}{z_t} = \class{sym-t}{a_t}\,\class{sym-x}{x} + \class{sym-t}{b_t}\,\class{sym-eps}{\epsilon} \]</div>
+        <div class="parts">
+          <div class="part x"><b>\(x \in \mathbb{R}^d\)</b>one data point, e.g. an image flattened to a vector</div>
+          <div class="part eps"><b>\(\epsilon \in \mathbb{R}^d\)</b>one noise vector, same shape as \(x\)</div>
+          <div class="part t"><b>\(a_t,\ b_t \in \mathbb{R}\)</b>two scalars that depend on a time \(t \in [0,1]\)</div>
+          <div class="part z"><b>\(z_t \in \mathbb{R}^d\)</b>the blend of the two at time \(t\)</div>
+        </div>
+        <p class="src-note">Slide example ("linear schedule"): \(a_t = 1-t,\ b_t = t\), so \(z_t = (1-t)\,x + t\,\epsilon\).</p>
+      </div>
+
+      <section>
+        <h3>The same thing, written the way a math text would</h3>
+        <div class="formal">
+          <p>Fix \(d \in \mathbb{N}\). Let \(a, b : [0,1] \to \mathbb{R}\) with \(a(0)=1,\ b(0)=0,\ a(1)=0,\ b(1)=1\). For \(x, \epsilon \in \mathbb{R}^d\) and \(t \in [0,1]\), define
+          \[ z(t;\,x,\epsilon) := a(t)\,x + b(t)\,\epsilon . \]</p>
+          <p>For fixed \(x, \epsilon\), the map \(t \mapsto z(t;x,\epsilon)\) is a curve in \(\mathbb{R}^d\) from \(x\) to \(\epsilon\). With the linear schedule it is the straight segment between them.</p>
+          <p><b>Randomness enters only here:</b> draw \(x \sim p_{\text{data}}\) and \(\epsilon \sim \mathcal{N}(0, I_d)\) independently. Then \(z_t\) is a random vector. Its distribution is what slide 44 calls \(p_t\). The boundary conditions force \(p_0 = p_{\text{data}}\) and \(p_1 = \mathcal{N}(0, I_d)\).</p>
+        </div>
+      </section>
+
+      <section>
+        <h3>See it with \(d = 2\)</h3>
+        <div class="demo">
+          <svg id="demo" viewBox="0 0 360 360" role="img" aria-label="Plane with data points in three clusters, Gaussian noise points around the origin, and interpolated points that move between them as t changes"></svg>
+          <div class="demo-side">
+            <div class="demo-controls">
+              <label for="tslider">\(t\) <input id="tslider" type="range" min="0" max="1" step="0.01" value="0.35"><span class="tval" id="tval">0.35</span></label>
+              <label for="showall"><input id="showall" type="checkbox" checked> show \(z_t\) for every pair (the cloud \(p_t\))</label>
+              <button class="btn" id="resample" type="button">Draw a new highlighted pair</button>
+            </div>
+            <p class="readout" id="readout"></p>
+            <p><span class="sym-x">●</span> samples of \(x\) &nbsp; <span class="sym-eps">●</span> samples of \(\epsilon\) &nbsp; <span class="sym-z">●</span> \(z_t\)</p>
+            <p>Both clouds live in the <em>same</em> plane, and the noise sits at the origin. The lecture's pictures put data on the left and noise on the right; in those pictures the horizontal axis is \(t\), not a coordinate of \(\mathbb{R}^d\).</p>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h3>Four ML habits hiding on these two slides</h3>
+        <ul class="habits">
+          <li><b>Subscript = argument</b><span>\(a_t\) means \(a(t)\). Nothing is being indexed. \(z_t\) also depends on \(x\) and \(\epsilon\); the notation drops them because they are "understood". (Board 4 adds a refinement: when a function has both subscripts and a bracketed argument, the subscripts are the inputs held fixed.)</span></li>
+          <li><b>One letter, two jobs</b><span>"\(x \sim p_{\text{data}}\)" makes \(x\) a random variable. The next formula treats \(x\) as a fixed vector. A probability text would write \(X\) for the random variable and \(x\) for a value it takes.</span></li>
+          <li><b>Silent independence</b><span>The slides never say that \(x\) and \(\epsilon\) are drawn independently. The papers do, and the later claims depend on it.</span></li>
+          <li><b>Two names, one thing</b><span>\(p_{\text{noise}}\) (slide 44) and \(p_{\text{prior}}\) (slide 58) are the same distribution, \(\mathcal{N}(0, I_d)\): every coordinate an independent standard normal.</span></li>
+        </ul>
+      </section>
+
+      <div class="warn">
+        <h3>Watch the direction of time when you read the papers</h3>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Source</th><th>Data at</th><th>Noise at</th><th>Time</th></tr></thead>
+            <tbody>
+              <tr><td>These slides; Esser et al. 2024</td><td>\(t=0\)</td><td>\(t=1\)</td><td>continuous, \([0,1]\)</td></tr>
+              <tr><td>Lipman et al. 2023; Lipman et al. 2024 guide</td><td>\(t=1\)</td><td>\(t=0\)</td><td>continuous, \([0,1]\)</td></tr>
+              <tr><td>Diffusion half of this lecture (DDPM)</td><td>\(x_0\)</td><td>\(x_T\)</td><td>integer steps \(1,\dots,T\)</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>To move between the first two rows, substitute \(t \mapsto 1-t\). Every velocity on later boards then changes sign.</p>
+      </div>
+
+      <section>
+        <h3>Check yourself</h3>
+        <details class="q">
+          <summary>1. With \(d=1\), the linear schedule, \(x = 2\) and \(\epsilon = -1\): what is \(z_{0.25}\)?</summary>
+          <div class="ans"><p>\(z_{0.25} = 0.75 \cdot 2 + 0.25 \cdot (-1) = 1.25\). A quarter of the way from \(x\) toward \(\epsilon\).</p></div>
+        </details>
+        <details class="q">
+          <summary>2. What breaks if \(a(0) \ne 1\) or \(b(1) \ne 1\)?</summary>
+          <div class="ans"><p>Then \(z_0 \ne x\) or \(z_1 \ne \epsilon\). The path would no longer start on the data distribution or end on the noise distribution, so \(p_0 = p_{\text{data}}\) and \(p_1 = \mathcal{N}(0,I)\) would fail.</p></div>
+        </details>
+        <details class="q">
+          <summary>3. (Stretch, uses Gaussian facts) Take \(d = 1\) and pretend \(p_{\text{data}} = \mathcal{N}(\mu, \sigma^2)\). What is \(p_t\) for the linear schedule?</summary>
+          <div class="ans">
+            <p>Two facts: scaling \(X \sim \mathcal{N}(\mu,\sigma^2)\) by \(c\) gives \(\mathcal{N}(c\mu, c^2\sigma^2)\), and a sum of <em>independent</em> Gaussians is Gaussian with the means added and the variances added.</p>
+            <p>So \(p_t = \mathcal{N}\big((1-t)\mu,\ (1-t)^2\sigma^2 + t^2\big)\). Check: \(t=0\) gives \(\mathcal{N}(\mu,\sigma^2)\), \(t=1\) gives \(\mathcal{N}(0,1)\). Independence is used in "variances add".</p>
+          </div>
+        </details>
+      </section>
+
+      <p class="next"><b>Coming up:</b> \(v_t = z_t'\), the derivative in \(t\) with \(x\) and \(\epsilon\) held fixed. The slides then use the letter \(v\) for three different objects, and we will give each one its own type.</p>
+
+      <section>
+        <h3>Sources for this board</h3>
+        <ol class="refs">
+          <li><span class="tag">slides' notation</span> Esser et al., “Scaling Rectified Flow Transformers for High-Resolution Image Synthesis,” ICML 2024. <a href="https://arxiv.org/abs/2403.03206" target="_blank" rel="noopener">arXiv:2403.03206</a>. The \(z_t = a_t x_0 + b_t\epsilon\) form and the data-at-\(t{=}0\) convention come from here.</li>
+          <li><span class="tag">original</span> Lipman, Chen, Ben-Hamu, Nickel, Le, “Flow Matching for Generative Modeling,” ICLR 2023. <a href="https://arxiv.org/abs/2210.02747" target="_blank" rel="noopener">arXiv:2210.02747</a>.</li>
+          <li><span class="tag">original</span> Liu, Gong, Liu, “Flow Straight and Fast: Learning to Generate and Transfer Data with Rectified Flow,” ICLR 2023. <a href="https://arxiv.org/abs/2209.03003" target="_blank" rel="noopener">arXiv:2209.03003</a>. Source of the straight-line interpolation.</li>
+          <li><span class="tag">original</span> Albergo, Vanden-Eijnden, “Building Normalizing Flows with Stochastic Interpolants,” ICLR 2023. <a href="https://arxiv.org/abs/2209.15571" target="_blank" rel="noopener">arXiv:2209.15571</a>.</li>
+          <li><span class="tag">best for a math reader</span> Lipman et al., “Flow Matching Guide and Code,” 2024. <a href="https://arxiv.org/abs/2412.06264" target="_blank" rel="noopener">arXiv:2412.06264</a>. Careful definitions, random variables written in capitals.</li>
+        </ol>
+      </section>
+    </article>
+
+    <!-- ============ BOARD 2 ============ -->
+    <article class="board" id="b2" data-n="2" data-label="2 · rules for a, b">
+      <div>
+        <p class="eyebrow">Board 2 · your question about Board 1</p>
+        <h2>What must \(a\) and \(b\) satisfy?</h2>
+      </div>
+
+      <div class="hero-eq">
+        <div class="eq">\[ \class{sym-t}{a}\,\class{sym-t}{b}' - \class{sym-t}{a}'\,\class{sym-t}{b} \;>\; 0 \quad \text{on } (0,1) \]</div>
+        <p class="src-note">Not on any slide. It is the hidden condition behind the division by \(a_t b_t' - a_t' b_t\) on slide 61.</p>
+      </div>
+
+      <section>
+        <h3>The rules, from strict to optional</h3>
+        <ul class="habits">
+          <li><b>Always</b><span>Endpoints: \(a(0)=1,\ b(0)=0,\ a(1)=0,\ b(1)=1\). This is what makes \(p_0 = p_{\text{data}}\) and \(p_1 = \mathcal{N}(0,I)\).</span></li>
+          <li><b>Always</b><span>Differentiable, because the next object is \(v_t = a_t' x + b_t' \epsilon\).</span></li>
+          <li><b>Standard</b><span>\(a\) strictly decreasing and \(b\) strictly increasing on \((0,1)\), so both stay in \([0,1]\). Lipman et al.'s guide puts this into its definition of a scheduler.</span></li>
+          <li><b>Optional</b><span>Any conservation law. Different papers pick different ones, or none (see below).</span></li>
+        </ul>
+      </section>
+
+      <section>
+        <h3>Why the monotonicity rule earns its place</h3>
+        <div class="formal">
+          <p>For fixed \(t\), the pair (position, velocity) is a linear function of the pair (data, noise), acting the same way on every coordinate:
+          \[ \begin{pmatrix} \class{sym-z}{z_t} \\ v_t \end{pmatrix} = \begin{pmatrix} a_t & b_t \\ a_t' & b_t' \end{pmatrix} \begin{pmatrix} \class{sym-x}{x} \\ \class{sym-eps}{\epsilon} \end{pmatrix}. \]</p>
+          <p>Its determinant is \(a_t b_t' - a_t' b_t\). If \(a \ge 0\) is decreasing and \(b \ge 0\) is increasing, then \(a_t' \le 0 \le b_t'\) and both terms of \(a_t b_t' + |a_t'|\,b_t\) are \(\ge 0\). With strict monotonicity the sum is \(> 0\) on \((0,1)\).</p>
+          <p>A nonzero determinant means knowing \(z_t\) and \(v_t\) lets you solve for \(x\) and \(\epsilon\). Slide 61 ("rewrite \(\epsilon\) in \(z, v\)") is that matrix inverse. Without the rule, the conversion between flow matching and diffusion would divide by zero.</p>
+        </div>
+      </section>
+
+      <section>
+        <h3>The conservation laws people pick</h3>
+        <div class="demo">
+          <svg id="sched" viewBox="0 0 360 250" role="img" aria-label="Graph of a(t), b(t), a plus b, and a squared plus b squared for the chosen schedule, t from 0 to 1"></svg>
+          <div class="demo-side">
+            <div class="demo-controls" role="group" aria-label="Schedule">
+              <label for="s-lin"><input type="radio" name="sched" id="s-lin" value="lin" checked> linear: \(a = 1-t,\ b = t\)</label>
+              <label for="s-cos"><input type="radio" name="sched" id="s-cos" value="cos"> cosine: \(a = \cos\tfrac{\pi t}{2},\ b = \sin\tfrac{\pi t}{2}\)</label>
+            </div>
+            <p>\(a + b = 1\) says \(z_t\) is a weighted average of \(x\) and \(\epsilon\), so it lies on the segment between them. The linear schedule keeps this one.</p>
+            <p>\(a^2 + b^2 = 1\) is "variance preserving". If each coordinate of \(x\) has variance 1, independence gives \(\operatorname{Var} z_t = a_t^2 + b_t^2 = 1\) for every \(t\). The cosine schedule keeps this one, and so does the DDPM schedule from the first half of the lecture.</p>
+            <p>Neither schedule keeps both. The linear one lets the variance dip to \(\tfrac12\) at \(t = \tfrac12\), and the method still works.</p>
+          </div>
+        </div>
+      </section>
+
+      <div class="warn">
+        <h3>The conservation law that always holds</h3>
+        <p>Your instinct is right, but the conserved quantity is <em>probability mass</em>, not anything about \(a\) and \(b\). For every valid schedule, the cloud \(p_t\) moves the way a fluid does, with no mass created or destroyed. In vector-calculus terms that is the continuity equation \(\partial_t p_t + \nabla\!\cdot(p_t\, v) = 0\). It needs the velocity field \(v\) that comes a few boards from now, so treat this as a preview.</p>
+      </div>
+
+      <section>
+        <h3>Check yourself</h3>
+        <details class="q">
+          <summary>1. Is \(a(t) = 1 - t^2,\ b(t) = t\) a valid schedule? Does it conserve anything?</summary>
+          <div class="ans"><p>Valid: the endpoints hold, \(a\) decreases and \(b\) increases. It conserves neither: \(a + b = 1 + t - t^2\) and \(a^2 + b^2\) both move away from 1 in the middle. That is allowed.</p></div>
+        </details>
+        <details class="q">
+          <summary>2. Compute \(a b' - a' b\) for the linear and cosine schedules.</summary>
+          <div class="ans">
+            <p>Linear: \((1-t)\cdot 1 - (-1)\cdot t = 1\), constant.</p>
+            <p>Cosine: \(\cos\tfrac{\pi t}{2}\cdot\tfrac{\pi}{2}\cos\tfrac{\pi t}{2} + \tfrac{\pi}{2}\sin\tfrac{\pi t}{2}\cdot\sin\tfrac{\pi t}{2} = \tfrac{\pi}{2}\), also constant. Both are positive, as they should be.</p>
+          </div>
+        </details>
+        <details class="q">
+          <summary>3. Why would \(a(t) = \cos(\pi t),\ b(t) = \sin(\pi t)\) fail?</summary>
+          <div class="ans"><p>\(a(1) = -1\) and \(b(1) = 0\), so \(z_1 = -x\): the path ends on (reflected) data, not on noise. It is also not monotone.</p></div>
+        </details>
+      </section>
+
+      <p class="next"><b>Coming up:</b> \(v_t = z_t'\) and the three different objects the slides all call \(v\).</p>
+
+      <section>
+        <h3>Sources for this board</h3>
+        <ol class="refs">
+          <li><span class="tag">monotone scheduler</span> Lipman et al., “Flow Matching Guide and Code,” 2024. <a href="https://arxiv.org/abs/2412.06264" target="_blank" rel="noopener">arXiv:2412.06264</a>. See the section on affine conditional flows. Note their names: \(\alpha_t\) for the data coefficient and \(\sigma_t\) for the noise coefficient, with time reversed relative to the slides.</li>
+          <li><span class="tag">general a, b</span> Albergo, Boffi, Vanden-Eijnden, “Stochastic Interpolants: A Unifying Framework for Flows and Diffusions,” 2023. <a href="https://arxiv.org/abs/2303.08797" target="_blank" rel="noopener">arXiv:2303.08797</a>. Treats a broad class of interpolants with only endpoint and smoothness conditions.</li>
+          <li><span class="tag">linear vs cosine</span> Esser et al., ICML 2024. <a href="https://arxiv.org/abs/2403.03206" target="_blank" rel="noopener">arXiv:2403.03206</a>. Defines both schedules in the slides' \(a_t, b_t\) notation and compares them experimentally.</li>
+        </ol>
+      </section>
+    </article>
+
+    <!-- ============ BOARD 3 ============ -->
+    <article class="board" id="b3" data-n="3" data-label="3 · three v's">
+      <div>
+        <p class="eyebrow">Board 3 · lecture slides 55–58</p>
+        <h2>One letter, three objects: the velocities</h2>
+      </div>
+
+      <div class="hero-eq">
+        <div class="eq">\[ v_t = \class{sym-z}{z_t}' = \class{sym-t}{a_t'}\,\class{sym-x}{x} + \class{sym-t}{b_t'}\,\class{sym-eps}{\epsilon} \]</div>
+        <p class="src-note">Slide 55. The prime is \(d/dt\) with \(x\) and \(\epsilon\) held fixed. Linear schedule: \(v_t = \epsilon - x\), the same at every \(t\).</p>
+      </div>
+
+      <section>
+        <h3>The three \(v\)'s, typed</h3>
+        <div class="tablewrap">
+          <table class="types3">
+            <thead><tr><th>Slides write</th><th>Name</th><th>Type</th><th>Linear schedule</th></tr></thead>
+            <tbody>
+              <tr><td>\(v_t\)</td><td>velocity of one path</td><td><code>ℝ^d</code>, one vector for each choice of \((t, x, \epsilon)\)</td><td>\(\epsilon - x\)</td></tr>
+              <tr><td>\(v_t(z \mid x)\)</td><td>conditional velocity field</td><td><code>ℝ^d → ℝ^d</code> for each fixed \(t\) and data point \(x\)</td><td>\(\dfrac{z - x}{t}\)</td></tr>
+              <tr><td>\(v(z, t)\)</td><td>marginal velocity field</td><td><code>ℝ^d × [0,1] → ℝ^d</code>, no \(x\) anywhere</td><td>no closed form; depends on \(p_{\text{data}}\)</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>A fourth one, \(v_\theta(z, t)\), shows up in the loss on slide 56. It has the same type as \(v(z,t)\): it is the neural network trained to imitate it. We leave it for the training boards.</p>
+      </section>
+
+      <section>
+        <h3>From the first to the second: eliminate \(\epsilon\)</h3>
+        <div class="formal">
+          <p>The path velocity \(v_t\) needs both endpoints. To get a field on \(\mathbb{R}^d\) we want to ask "what velocity does a point at position \(z\) have?" Fix the data point \(x\) and a time \(t \in (0,1]\). Every path from this \(x\) passes through \(z = a_t x + b_t \epsilon\) for exactly one \(\epsilon\), namely \(\epsilon = (z - a_t x)/b_t\). Substitute it into \(v_t\):
+          \[ v_t(z \mid x) := a_t'\,x + b_t'\,\frac{z - a_t x}{b_t}. \]</p>
+          <p>By construction, evaluating this field at the path's own position gives back the path's velocity: \(v_t(z_t \mid x) = v_t\). Slides 56 and 58 write the same loss once with \(v_t(z_t \mid x)\) and once with plain \(v_t\); they mean the same thing.</p>
+          <p>The "\(\mid x\)" here only means "with \(x\) held fixed as a parameter". You can read it as conditioning in the probability sense too: once \(x\) and \(z_t\) are known, \(\epsilon\) is determined, so nothing random is left.</p>
+        </div>
+      </section>
+
+      <section>
+        <h3>From the second to the third: paths cross, so average</h3>
+        <div class="demo">
+          <svg id="cross" viewBox="0 0 360 300" role="img" aria-label="Straight paths from data points at t equals 0 to noise points at t equals 1, in one dimension. A draggable probe point shows the velocities of the paths through it and their average."></svg>
+          <div class="demo-side">
+            <p>Here \(d = 1\), so the slides' picture can be drawn honestly: horizontal is \(t\), vertical is the single coordinate of \(\mathbb{R}^1\). Data sits in two clusters at \(t = 0\); noise is \(\mathcal{N}(0,1)\) at \(t = 1\). Each line is one pair \((x, \epsilon)\), and its slope is \(v_t = \epsilon - x\).</p>
+            <p><b>Drag the probe.</b> Several lines pass through it with different slopes, so "the velocity at \((z, t)\)" is not well defined from \(z\) and \(t\) alone. The marginal field \(v(z,t)\) is the <span class="sym-z">average</span> of the slopes passing through.</p>
+            <p>Follow any one of those lines back to \(t = 0\): it starts at some data point \(x\), and its slope is that \(x\)'s conditional field \(v_t(z \mid x)\). Board 4 makes this link exact.</p>
+            <p class="readout" id="crossread"></p>
+          </div>
+        </div>
+        <p>Slide 57 writes this as \(v(z_t, t) \triangleq \mathbb{E}_{p(v_t \mid z_t, t)}[v_t]\), a conditional expectation (\(\triangleq\) means "is defined as"). That expression gets its own board next, because it is the step the slides wave through fastest.</p>
+      </section>
+
+      <div class="warn">
+        <h3>Cross-checking against the original paper</h3>
+        <p>Lipman et al. 2023 call the conditional field \(u_t(x \mid x_1)\). In their notation \(x\) is the current position and \(x_1\) is the data point, so the letter \(x\) means something different there. With time flipped (data at \(t=1\)) and their \(\sigma_{\min}\) set to 0, their straight-line field is \(u_t(x \mid x_1) = \dfrac{x_1 - x}{1 - t}\). Substituting \(t \mapsto 1 - t\), renaming, and flipping the sign (because time runs the other way) gives the slides' \(\dfrac{z - x}{t}\).</p>
+        <p>Liu et al. (rectified flow) work with random variables directly: path velocity \(X_1 - X_0\), marginal field \(\mathbb{E}[X_1 - X_0 \mid X_t = z]\). That is the third row of the table, in their notation.</p>
+      </div>
+
+      <section>
+        <h3>Check yourself</h3>
+        <details class="q">
+          <summary>1. Derive the linear-schedule entry \((z - x)/t\) from the general formula for \(v_t(z \mid x)\).</summary>
+          <div class="ans"><p>\(a_t = 1-t,\ a_t' = -1,\ b_t = t,\ b_t' = 1\). So \(v_t(z\mid x) = -x + \dfrac{z - (1-t)x}{t} = \dfrac{-tx + z - x + tx}{t} = \dfrac{z - x}{t}\). It points directly away from \(x\), with speed growing with distance: every point is moving away from the data point it started at.</p></div>
+        </details>
+        <details class="q">
+          <summary>2. Check \(v_t(z_t \mid x) = v_t\) for the linear schedule.</summary>
+          <div class="ans"><p>\(z_t - x = (1-t)x + t\epsilon - x = t(\epsilon - x)\). Divide by \(t\): \(\epsilon - x = v_t\).</p></div>
+        </details>
+        <details class="q">
+          <summary>3. Why does the formula for \(v_t(z \mid x)\) break at \(t = 0\)?</summary>
+          <div class="ans"><p>\(b_0 = 0\), so it divides by zero. Geometrically, at \(t = 0\) every path that starts at this \(x\) is still sitting at \(x\), so the field would only be defined at one point, and there it would need many values at once (one per \(\epsilon\)).</p></div>
+        </details>
+        <details class="q">
+          <summary>4. Which of the three is a vector field on \(\mathbb{R}^d\) once \(t\) is fixed?</summary>
+          <div class="ans"><p>The second (for each fixed \(x\)) and the third. The first is a single vector attached to one path, not a field.</p></div>
+        </details>
+      </section>
+
+      <p class="next"><b>Coming up:</b> project the probe back onto \(t = 0\). Each line through \((z,t)\) belongs to one data point, and \(v(z,t)\) is a weighted average of the conditional fields.</p>
+
+      <section>
+        <h3>Sources for this board</h3>
+        <ol class="refs">
+          <li><span class="tag">conditional &amp; marginal fields</span> Lipman et al., ICLR 2023. <a href="https://arxiv.org/abs/2210.02747" target="_blank" rel="noopener">arXiv:2210.02747</a>. Defines \(u_t(x\mid x_1)\), the marginal \(u_t(x)\), and the straight-line (“optimal transport”) conditional path with \(\sigma_{\min}\).</li>
+          <li><span class="tag">velocity as \(X_1 - X_0\)</span> Liu, Gong, Liu, ICLR 2023. <a href="https://arxiv.org/abs/2209.03003" target="_blank" rel="noopener">arXiv:2209.03003</a>. Defines the rectified-flow field as a conditional expectation of \(X_1 - X_0\).</li>
+          <li><span class="tag">slides' figures</span> Fjelde, Mathieu, Dutordoir, “An Introduction to Flow Matching,” Cambridge MLG blog, 2024. <a href="https://mlg.eng.cam.ac.uk/blog/2024/01/20/flow-matching.html" target="_blank" rel="noopener">mlg.eng.cam.ac.uk</a>. Source of the crossing-lines and averaged-field pictures on slides 56–58.</li>
+        </ol>
+      </section>
+    </article>
+
+    <!-- ============ BOARD 4 ============ -->
+    <article class="board" id="b4" data-n="4" data-label="4 · the average">
+      <div>
+        <p class="eyebrow">Board 4 · lecture slide 57, from your question about Board 3</p>
+        <h2>Project the probe back to \(t = 0\)</h2>
+      </div>
+
+      <div class="hero-eq">
+        <div class="eq">\[ v(\class{sym-z}{z}, \class{sym-t}{t}) = \int_{\mathbb{R}^d} v_t(\class{sym-z}{z} \mid \class{sym-x}{x})\; w_{z,t}(\class{sym-x}{x})\, d\class{sym-x}{x} \]</div>
+        <p class="src-note">The marginal field is a weighted average of the conditional fields, one for each data point \(x\), all evaluated at the same \((z, t)\).</p>
+      </div>
+
+      <section>
+        <h3>Each line through the probe belongs to one data point</h3>
+        <div class="formal">
+          <p>Fix the probe \((z, t)\) with \(0 &lt; t &lt; 1\). For any data point \(x\), exactly one line from \(x\) passes through the probe. It is the one with noise endpoint
+          \[ \class{sym-eps}{\epsilon_{z,t}}(x) = \frac{z - a_t x}{b_t}, \]
+          and its slope there is \(v_t(z \mid x)\). (The name \(\epsilon_{z,t}\) is this whiteboard's; the papers write the fraction out each time.) So the lines through the probe are in one-to-one correspondence with the points \(x\) on the \(t = 0\) axis. The marginal field averages the slopes over \(x\).</p>
+          <p>The same lines also correspond one-to-one with the endpoints \(\epsilon\) on the \(t = 1\) axis, because \(x \mapsto \epsilon_{z,t}(x)\) is an affine bijection when \(a_t \ne 0\). Indexing by \(x\) is a choice; see the note on asymmetry below.</p>
+        </div>
+      </section>
+
+      <section>
+        <h3>The weights: how plausible is each line?</h3>
+        <div class="formal">
+          <p>A line from \(x\) through the probe requires two things to happen together: drawing that \(x\) from \(p_{\text{data}}\), and drawing the noise \(\epsilon_{z,t}(x)\) that it needs. Since the draws are independent, the weight is proportional to the product:
+          \[ w_{z,t}(x) \;\propto\; p_{\text{data}}(x)\cdot \varphi\big(\epsilon_{z,t}(x)\big), \qquad \varphi = \text{density of } \mathcal{N}(0, I_d). \]</p>
+          <p>Then divide by the total so the weights integrate to 1. That normalized \(w_{z,t}\) is the <em>posterior</em> \(p(x \mid z_t = z)\): given that the noisy point is at \(z\) at time \(t\), how likely is it that it came from \(x\)? This is Bayes' rule, and nothing more is involved.</p>
+          <p><b>Notation for averages against these weights.</b> For any function \(g\) of \(x\), the standard shorthand is
+          \[ \mathbb{E}[\,g(x) \mid z_t = z\,] := \int g(x)\, w_{z,t}(x)\, dx. \]
+          The most used case is \(g(x) = x\): \(\mathbb{E}[x \mid z_t = z] = \int x\, w_{z,t}(x)\,dx\), the centre of mass of the filled curve in the left margin. With this notation the top equation is just \(v(z,t) = \mathbb{E}[\,v_t(z\mid x) \mid z_t = z\,]\).</p>
+        </div>
+      </section>
+
+      <div class="warn">
+        <h3>Three inputs, but only one is integrated</h3>
+        <p>As a function, \(w\) takes three inputs: \(w : \mathbb{R}^d \times [0,1] \times \mathbb{R}^d \to [0,\infty)\), \((z, t, x) \mapsto w_{z,t}(x)\). The notation splits them on purpose. The subscripts \(z, t\) are <b>held fixed</b>; the argument \(x\) is the variable the function is a density <b>in</b>. So "the weights integrate to 1" means
+        \[ \int_{\mathbb{R}^d} w_{z,t}(x)\, dx = 1 \quad \text{for every fixed } (z, t), \]
+        an integral over \(x\) only (over \(\mathbb{R}^d\), which is \((-\infty, \infty)\) in the \(d = 1\) demo). Normalizing means dividing by \(\int p_{\text{data}}(x')\,\varphi(\epsilon_{z,t}(x'))\,dx'\), which is a function of \(z\) and \(t\).</p>
+        <p>The bar in \(p(x \mid z_t = z)\) says the same thing: left of the bar is the density's variable, right of the bar is held fixed. Board 1's "subscript = argument" is still true; the refinement is that a subscript or a right-of-bar position marks an argument you are <em>not</em> integrating over.</p>
+        <p>Compare \(p_t(z \mid x)\) from Lipman's formula. It involves the same three quantities but is a density in \(z\), so it integrates to 1 over \(z\), not over \(x\).</p>
+      </div>
+
+      <section>
+        <h3>See it, exactly, with \(d = 1\)</h3>
+        <div class="demo">
+          <svg id="backproj" viewBox="0 0 360 300" role="img" aria-label="Lines through a draggable probe point, traced back to data points at t equals 0 and forward to noise values at t equals 1, shaded by their weight, with the weight curves drawn on both axes."></svg>
+          <div class="demo-side">
+            <p><b>Drag the probe.</b> The fan is every line through it. Each line is shaded by its weight.</p>
+            <p><span class="sym-x">Left margin:</span> \(p_{\text{data}}\) (dashed) and the weights \(w_{z,t}(x)\) (filled).</p>
+            <p><span class="sym-eps">Right margin:</span> \(\varphi\) (dashed) and a <em>different</em> filled curve, \(p(\epsilon \mid z_t = z)\), explained below the demo.</p>
+            <p>The <span class="sym-z">thick arrow</span> is \(v(z,t)\), computed by the integral above on a grid, not by sampling.</p>
+            <p>The <b>dashed line</b> runs from \(\mathbb{E}[x \mid z_t = z]\) (dot on the left axis) through the probe. The arrow always lies along it, and it lands on \(\mathbb{E}[\epsilon \mid z_t = z]\) (dot on the right axis).</p>
+            <p class="readout" id="bpread"></p>
+          </div>
+        </div>
+        <p>Try putting the probe near \(t = 0\), then near \(t = 1\). Near the data end, the weights pile up on the data point closest to \(z\). Near the noise end, they spread back out to look like \(p_{\text{data}}\): a nearly pure noise sample says little about which image it came from.</p>
+      </section>
+
+      <section>
+        <h3>The right margin: the same lines, read at their other end</h3>
+        <div class="formal">
+          <p>Each weighted line has two ends: \(x\) at \(t=0\) and \(\epsilon_{z,t}(x)\) at \(t=1\). The left curve records where the weight sits by \(x\)-end. The right curve records where it sits by \(\epsilon\)-end. In probability terms it is the posterior over the noise, \(p(\epsilon \mid z_t = z)\): given the noisy point, which noise was added?</p>
+          <p>Formally it is the pushforward of \(w_{z,t}\) under the map \(\epsilon_{z,t}\). That map is affine, \(x \mapsto (z - a_t x)/b_t\), so the right curve is the left curve <b>flipped</b> (the slope \(-a_t/b_t\) is negative) and <b>stretched</b> by \(a_t/b_t\). Its density formula, by the same independence argument as before:
+          \[ p(\epsilon \mid z_t = z) \;\propto\; \varphi(\epsilon)\cdot p_{\text{data}}\!\Big(\frac{z - b_t\,\epsilon}{a_t}\Big). \]</p>
+          <p>In the demo each margin curve is scaled to the same height, so the stretch shows as width only. Its means satisfy \(z = a_t\,\mathbb{E}[x \mid z_t = z] + b_t\,\mathbb{E}[\epsilon \mid z_t = z]\), because \(z = a_t x + b_t\epsilon\) holds on every line. The readout shows both.</p>
+          <p>\(\mathbb{E}[\epsilon \mid z_t = z]\) is what the diffusion half of the lecture trains its network \(\epsilon_\theta\) to output.</p>
+        </div>
+      </section>
+
+      <section>
+        <h3>Back to slide 57's notation</h3>
+        <div class="formal">
+          <p>The slide writes \(v(z_t, t) \triangleq \mathbb{E}_{p(v_t \mid z_t, t)}[v_t]\): the average of the random vector \(v_t\) among outcomes where the path is at \(z_t\) at time \(t\). Once \(z\) is fixed, \(v_t\) is determined by \(x\) (it equals \(v_t(z \mid x)\)), so averaging \(v_t\) over its conditional distribution is the same as averaging \(v_t(z\mid x)\) over \(x \sim p(x \mid z_t = z)\). That is the integral at the top of this board.</p>
+          <p>Lipman et al. write it as \(u_t(z) = \int u_t(z \mid x_1)\, \dfrac{p_t(z \mid x_1)\, q(x_1)}{p_t(z)}\, dx_1\). The fraction is \(w_{z,t}\): \(q\) is their \(p_{\text{data}}\), and \(p_t(z\mid x_1)\) is the density of \(z_t\) given the data point, which is \(\varphi(\epsilon_{z,t}(x))\) up to a factor \(1/b_t^d\) that does not depend on \(x\) and cancels in the normalization.</p>
+        </div>
+      </section>
+
+      <div class="warn">
+        <h3>On the asymmetry between \(x\) and \(\epsilon\)</h3>
+        <p>You are right that conditioning on \(x\) is a choice. Conditioning on \(\epsilon\) instead, or on the pair \((x, \epsilon)\), gives different conditional fields but the same marginal \(v(z,t)\). The slides' training target \(v_t = \epsilon - x\) actually conditions on the pair. Lipman et al. condition on \(x\) alone for a historical reason: the cloud of paths from one \(x\) is Gaussian, with a closed form. Tong et al. 2023 make the pair version the general framework.</p>
+      </div>
+
+      <section>
+        <h3>Check yourself</h3>
+        <details class="q">
+          <summary>1. Why does the factor \(1/b_t^d\) in \(p_t(z \mid x)\) not matter for \(w_{z,t}\)?</summary>
+          <div class="ans"><p>It depends on \(t\) but not on \(x\). It multiplies every weight equally, so dividing by the total removes it.</p></div>
+        </details>
+        <details class="q">
+          <summary>1b. Is \(\int w_{z,t}(x)\, dz = 1\), integrating over \(z\) with \(x\) and \(t\) fixed?</summary>
+          <div class="ans"><p>No, and it can even be infinite. Take the linear schedule with \(t\) close to 1: then \(w_{z,t}(x) \approx p_{\text{data}}(x)\) for every \(z\) (question 2), so integrating over all \(z \in \mathbb{R}\) gives roughly \(p_{\text{data}}(x) \cdot \infty\). Nothing normalized \(w\) in the \(z\) direction.</p></div>
+        </details>
+        <details class="q">
+          <summary>2. Linear schedule, \(t\) close to 1. Show that \(v(z,t) \approx z - \mathbb{E}[x]\).</summary>
+          <div class="ans">
+            <p>\(\epsilon_{z,t}(x) = (z - (1-t)x)/t \approx z\) for every \(x\), so \(\varphi(\epsilon_{z,t}(x))\) is nearly constant in \(x\) and \(w_{z,t} \approx p_{\text{data}}\).</p>
+            <p>Then \(v(z,t) = \int \frac{z - x}{t}\, w(x)\, dx \approx z - \int x\, p_{\text{data}}(x)\, dx\). In the demo the data mean is 0, so near \(t = 1\) the arrow's slope is about \(z\).</p>
+          </div>
+        </details>
+        <details class="q">
+          <summary>3. In general, \(v(z,t) = \big(z - \mathbb{E}[x \mid z_t = z]\big)/t\) for the linear schedule. Why?</summary>
+          <div class="ans">
+            <p><b>In symbols.</b> Start from the top equation and use \(v_t(z\mid x) = (z-x)/t\). Then \(z\) and \(t\) are constants inside the integral, so
+            \[ v(z,t) = \int \frac{z - x}{t}\, w_{z,t}(x)\,dx = \frac{1}{t}\Big( z \underbrace{\int w_{z,t}(x)\,dx}_{=\,1} \;-\; \underbrace{\int x\, w_{z,t}(x)\,dx}_{=\,\mathbb{E}[x \mid z_t = z]} \Big). \]
+            The two facts used are that the weights integrate to 1 and the definition of \(\mathbb{E}[x \mid z_t = z]\).</p>
+            <p><b>In the picture.</b> Every line in the fan passes through the probe. The slope of the line from \((0, x)\) to \((t, z)\) is \((z - x)/t\). If you average the slopes of lines that share an endpoint, you get the slope of the single line from the averaged other endpoint. In the demo, that line is the dashed one from the left curve's centre of mass through the probe, and the thick arrow lies along it.</p>
+            <p><b>Why it generalizes.</b> The only thing used was that \(v_t(z \mid x)\) is affine in \(x\). That is true for every schedule (\(a_t'x + b_t'(z - a_t x)/b_t\)), so for any schedule \(v(z,t)\) is the conditional field evaluated at \(x = \mathbb{E}[x \mid z_t = z]\).</p>
+            <p>\(\mathbb{E}[x \mid z_t = z]\) is the "best guess of the clean image". Diffusion models can be trained to predict it, so this is one bridge between the two halves of the lecture.</p>
+          </div>
+        </details>
+      </section>
+
+      <p class="next"><b>Coming up:</b> why we wanted \(v(z,t)\) in the first place. It is the field whose flow carries \(p_0\) to \(p_1\), which is where the continuity equation from Board 2 comes back.</p>
+
+      <section>
+        <h3>Sources for this board</h3>
+        <ol class="refs">
+          <li><span class="tag">marginal field as integral</span> Lipman et al., ICLR 2023. <a href="https://arxiv.org/abs/2210.02747" target="_blank" rel="noopener">arXiv:2210.02747</a>. The definition of \(u_t(x)\) from \(u_t(x\mid x_1)\) in their Section 3.</li>
+          <li><span class="tag">conditioning on pairs</span> Tong et al., “Improving and Generalizing Flow-Based Generative Models with Minibatch Optimal Transport,” TMLR 2024. <a href="https://arxiv.org/abs/2302.00482" target="_blank" rel="noopener">arXiv:2302.00482</a>.</li>
+          <li><span class="tag">conditional expectation form</span> Liu, Gong, Liu, ICLR 2023. <a href="https://arxiv.org/abs/2209.03003" target="_blank" rel="noopener">arXiv:2209.03003</a>. \(v(z,t) = \mathbb{E}[X_1 - X_0 \mid X_t = z]\).</li>
+        </ol>
+      </section>
+    </article>
+
+    <!-- ============ BOARD 5 ============ -->
+    <article class="board" id="b5" data-n="5" data-label="5 · what v is">
+      <div>
+        <p class="eyebrow">Board 5 · lecture slides 53 and 57: the setup and the claim only</p>
+        <h2>\(v\) looks like a flux, but it is flux divided by density</h2>
+      </div>
+
+      <div class="hero-eq">
+        <div class="eq">\[ v(z,t) \;=\; \frac{J(z,t)}{p_t(z)}, \qquad J(z,t) := \int v_t(z \mid x)\; p_t(z \mid x)\; p_{\text{data}}(x)\, dx \]</div>
+        <p class="src-note">Slide 53: "Marginalize: average velocities at each position and time." Slide 57: \(v(z_t,t) \triangleq \mathbb{E}_{p(v_t\mid z_t,t)}[v_t]\). The name \(J\) is borrowed from physics; it is not on the slides.</p>
+      </div>
+
+      <section>
+        <h3>If you are not reading the proof, keep these three</h3>
+        <ul class="habits">
+          <li><b>The claim</b><span>Running \(\frac{d}{dt}z = v(z,t)\) backwards from \(z(1) \sim \mathcal{N}(0,I)\) gives \(z(t) \sim p_t\) at every \(t\), so \(z(0) \sim p_{\text{data}}\).</span></li>
+          <li><b>What \(v\) is</b><span>At each \((z,t)\), the average of the conditional velocities \(v_t(z\mid x)\), weighted by how much of the density at \(z\) comes from each \(x\) (Board 4's \(w_{z,t}\)). Equivalently \(\mathbb{E}[v_t \mid z_t = z]\).</span></li>
+          <li><b>Why weighted</b><span>An unweighted average gives the wrong field (check question 3). The weighting is what the claim depends on.</span></li>
+        </ul>
+        <p>Optional: the name \(J\), the fluid language, and the units table below. They support the intuition but nothing later depends on them.</p>
+      </section>
+
+      <div class="warn">
+        <h3>What on this board is from the original paper</h3>
+        <ul class="habits">
+          <li><b>Lipman et al.</b><span>Eq. 6, \(p_t(x) = \int p_t(x\mid x_1)\,q(x_1)\,dx_1\), described as "a mixture of simpler probability paths".</span></li>
+          <li><b>Lipman et al.</b><span>Eq. 8, the fraction at the top of this board, numerator included. They assume \(p_t > 0\) everywhere so the division is defined.</span></li>
+          <li><b>Lipman et al.</b><span>Theorem 1 (proof in Appendix A) differentiates \(p_t\) under the integral, substitutes each component's continuity equation, and pulls the divergence outside the integral. The integral that ends up inside \(\nabla\cdot\) is exactly the numerator. So the flux-like behaviour you noticed is how the original proof works.</span></li>
+          <li><b>This whiteboard</b><span>The name \(J\), the word "flux", "mixture of fluids", "bulk velocity", the units table and the check questions. The paper never names the numerator.</span></li>
+          <li><b>The slides</b><span>Show neither Eq. 8 nor the proof; only slide 57's \(\mathbb{E}\) form.</span></li>
+        </ul>
+        <p>Remember the paper's direction of time: \(p_0\) is noise and \(p_1\) is data, and \(x\) is the current point, \(x_1\) the data point.</p>
+      </div>
+
+      <section>
+        <h3>Where the fraction comes from</h3>
+        <div class="formal">
+          <p>Board 4 defined \(v(z,t) = \int v_t(z\mid x)\, w_{z,t}(x)\, dx\) with weights \(w_{z,t}(x) = \dfrac{p_{\text{data}}(x)\; p_t(z\mid x)}{p_t(z)}\), where \(p_t(z \mid x) = \mathcal{N}(z;\, a_t x,\, b_t^2 I)\). The denominator does not depend on \(x\), so it comes out of the integral. What is left inside is \(J\).</p>
+        </div>
+      </section>
+
+      <section>
+        <h3>The setup as a mixture of fluids</h3>
+        <div class="formal">
+          <p>Think of \(p_t\) as a mixture: one component for each data point \(x\).</p>
+          <ul class="habits">
+            <li><b>Component \(x\)</b><span>has density \(p_{\text{data}}(x)\, p_t(z \mid x)\) at \(z\) (a Gaussian bump around \(a_t x\), scaled by how common \(x\) is), and its own velocity field \(v_t(z\mid x)\) from Board 3.</span></li>
+            <li><b>Total density</b><span>adds up the components: \(p_t(z) = \int p_{\text{data}}(x)\, p_t(z\mid x)\, dx\).</span></li>
+            <li><b>Total flux \(J\)</b><span>adds up density × velocity over the components. This is the flux-looking object.</span></li>
+            <li><b>\(v = J / p_t\)</b><span>is the density-weighted mean velocity of the mixture at \(z\). Physicists call this the bulk velocity of a mixture.</span></li>
+          </ul>
+          <p>So \(v\) is built from fluxes but is not one. It is a velocity, averaged over the components present at \(z\) in proportion to how much of each is there. Board 4's weights \(w_{z,t}(x)\) are exactly "fraction of the mixture at \(z\) that is component \(x\)".</p>
+        </div>
+      </section>
+
+      <section>
+        <h3>Type and unit check (\(d = 1\))</h3>
+        <div class="tablewrap">
+          <table class="types3">
+            <thead><tr><th>Object</th><th>Type</th><th>Units</th><th>Kind of thing</th></tr></thead>
+            <tbody>
+              <tr><td>\(p_t(z)\)</td><td><code>ℝ → [0,∞)</code></td><td>1 / length</td><td>density</td></tr>
+              <tr><td>\(J(z,t)\)</td><td><code>ℝ → ℝ</code></td><td>1 / time</td><td>flux: probability crossing \(z\) per unit time</td></tr>
+              <tr><td>\(v(z,t)\)</td><td><code>ℝ → ℝ</code></td><td>length / time</td><td>velocity</td></tr>
+              <tr><td>\(\partial_z J\)</td><td><code>ℝ → ℝ</code></td><td>1 / (length · time)</td><td>divergence of the flux; does not appear in the definition at all</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>In \(d\) dimensions, \(J\) and \(v\) are vector fields and the divergence \(\nabla\cdot J\) is a scalar field. The divergence only appears later, in the proof of the claim below.</p>
+      </section>
+
+      <section>
+        <h3>The claim (stated, not proved yet)</h3>
+        <div class="formal">
+          <p>Slide 59: solve the ODE \(\dfrac{d}{dt}z(t) = v\big(z(t), t\big)\) backwards, starting from \(z(1)\) drawn from \(\mathcal{N}(0, I)\). Then \(z(t)\) has distribution \(p_t\) for every \(t\), and in particular \(z(0)\) has distribution \(p_{\text{data}}\).</p>
+          <p>The slides state this without proof. The point to take from this board is what goes into the ODE: the mixture's mean velocity, not any single component's velocity, not an unweighted average over \(x\), and not a flux.</p>
+        </div>
+      </section>
+
+      <section>
+        <h3>Check yourself</h3>
+        <details class="q">
+          <summary>1. Linear schedule, \(d = 1\), two equally likely data points \(x = \pm 2\). What are \(J(0,t)\) and \(v(0,t)\)?</summary>
+          <div class="ans"><p>At \(z = 0\) the two components have equal density (by symmetry) and opposite velocities \((0 - x)/t = \mp 2/t\). Their fluxes cancel, so \(J(0,t) = 0\) and \(v(0,t) = 0\), even though neither component is at rest there.</p></div>
+        </details>
+        <details class="q">
+          <summary>2. Same setup, \(z = 10\), \(t = 0.5\). Is \(v\) small because \(p_t(10)\) is tiny?</summary>
+          <div class="ans"><p>No. \(J\) is tiny, but so is \(p_t\), and the ratio is not. Almost all of the mixture at \(z = 10\) comes from \(x = 2\) (the nearer component), so \(v(10, 0.5) \approx (10 - 2)/0.5 = 16\). This is one way to see that \(v\) is not a flux.</p></div>
+        </details>
+        <details class="q">
+          <summary>3. What would an unweighted average \(\int v_t(z\mid x)\, p_{\text{data}}(x)\,dx\) give at \(z = 10\) in the same setup?</summary>
+          <div class="ans"><p>\(\tfrac12\big((10+2)/0.5\big) + \tfrac12\big((10-2)/0.5\big) = 20\). It counts the component \(x = -2\) as fully present at \(z = 10\), although almost none of its mass is there. That is the wrong velocity.</p></div>
+        </details>
+      </section>
+
+      <p class="next"><b>Coming up, when you want it:</b> why the mixture's mean velocity is the right one to put in the ODE. That is where \(\nabla\cdot J\) finally appears.</p>
+
+      <section>
+        <h3>Sources for this board</h3>
+        <ol class="refs">
+          <li><span class="tag">the definition</span> Lipman et al., ICLR 2023. <a href="https://arxiv.org/abs/2210.02747" target="_blank" rel="noopener">arXiv:2210.02747</a>. Eq. 6 (marginal path), Eq. 8 (marginal field, the fraction above with \(q\) for \(p_{\text{data}}\)), Theorem 1 with its proof in Appendix A, and the continuity equation as Eq. 26 in Appendix B.</li>
+          <li><span class="tag">conditional-expectation form</span> Liu, Gong, Liu, ICLR 2023. <a href="https://arxiv.org/abs/2209.03003" target="_blank" rel="noopener">arXiv:2209.03003</a>.</li>
+        </ol>
+      </section>
+    </article>
+
+    <!-- ============ BOARD 6 ============ -->
+    <article class="board" id="b6" data-n="6" data-label="6 · the loss">
+      <div>
+        <p class="eyebrow">Board 6 · lecture slides 56–58 · Lipman et al. §3.2</p>
+        <h2>How to aim at \(v\) without computing it</h2>
+      </div>
+
+      <div class="hero-eq">
+        <div class="eq">\[ \mathcal{L}_{\text{CFM}}(\theta) = \mathbb{E}_{t,\,\class{sym-x}{x},\,\class{sym-eps}{\epsilon}}\, \big\| v_\theta(\class{sym-z}{z_t}, t) - v_t \big\|^2 \]</div>
+        <p class="src-note">Slides 56 and 58. Here \(z_t = a_t x + b_t\epsilon\) and \(v_t = a_t' x + b_t'\epsilon\) (Boards 1 and 3). With the linear schedule, \(v_t = \epsilon - x\).</p>
+      </div>
+
+      <section>
+        <h3>What this board uses from before</h3>
+        <ul class="habits">
+          <li><b>Board 5's claim</b><span>If we had the field \(v(z,t)\), running its ODE from noise would generate data. So the goal is a function close to \(v\).</span></li>
+          <li><b>Board 4, one line</b><span>\(v(z,t) = \mathbb{E}[v_t \mid z_t = z]\): of all the pairs \((x,\epsilon)\) whose blend lands at \(z\) at time \(t\), the weighted average of their \(v_t\). It is an integral over \(p_{\text{data}}\), which we cannot compute.</span></li>
+        </ul>
+      </section>
+
+      <section>
+        <h3>Types</h3>
+        <ul class="habits">
+          <li><b>\(\theta \in \mathbb{R}^P\)</b><span>A vector of adjustable numbers ("parameters"). \(P\) is often in the hundreds of millions.</span></li>
+          <li><b>\(v_\theta\)</b><span>\(\mathbb{R}^d \times [0,1] \to \mathbb{R}^d\), one function for each \(\theta\). What kind of function (a neural network) is deferred; here it is any family of functions we can adjust.</span></li>
+          <li><b>\(\mathcal{L}_{\text{CFM}}\)</b><span>\(\mathbb{R}^P \to [0,\infty)\). The expectation is over three independent draws: \(t\) uniform on \([0,1]\), \(x \sim p_{\text{data}}\), \(\epsilon \sim \mathcal{N}(0,I)\). The slides do not say how \(t\) is drawn; uniform is Lipman et al.'s choice.</span></li>
+        </ul>
+        <p>Every quantity inside the expectation is computable from one training example \(x\) and one noise draw \(\epsilon\). That is the point.</p>
+      </section>
+
+      <section>
+        <h3>The one fact, traced back to where the randomness comes from</h3>
+        <div class="formal">
+          <p><b>1. Three draws, nothing else.</b> All randomness in the loss comes from three independent draws: \(t\) uniform on \([0,1]\) (density 1), \(x \sim p_{\text{data}}\), and \(\epsilon \sim \mathcal{N}(0,I)\) with density \(\varphi\). Everything else is a function of them: \(z_t = a_t x + b_t\epsilon\) and \(v_t = a_t' x + b_t'\epsilon\). So the expectation is an explicit integral:
+          \[ \mathcal{L}_{\text{CFM}}(\theta) = \int_0^1\!\! \iint \big\| v_\theta(a_t x + b_t\epsilon,\, t) - (a_t' x + b_t'\epsilon) \big\|^2\, p_{\text{data}}(x)\, \varphi(\epsilon)\; dx\, d\epsilon\, dt. \]</p>
+          <p><b>2. Swap \(\epsilon\) for \(z\).</b> For fixed \(t\) and \(x\), substitute \(z = a_t x + b_t\epsilon\), so \(\epsilon = \epsilon_{z,t}(x) = (z - a_t x)/b_t\) and \(d\epsilon = b_t^{-d}\, dz\). Two things happen: \(\varphi(\epsilon)\, b_t^{-d}\) becomes \(p_t(z \mid x)\), and the target \(a_t'x + b_t'\epsilon\) becomes \(v_t(z \mid x)\) (Board 3's formula):
+          \[ \mathcal{L}_{\text{CFM}}(\theta) = \int_0^1\!\! \iint \big\| v_\theta(z, t) - v_t(z \mid x) \big\|^2\, p_{\text{data}}(x)\, p_t(z\mid x)\; dx\, dz\, dt. \]</p>
+          <p><b>3. Split off the weights.</b> By Board 4, \(p_{\text{data}}(x)\,p_t(z\mid x) = p_t(z)\, w_{z,t}(x)\). So
+          \[ \mathcal{L}_{\text{CFM}}(\theta) = \int_0^1\!\! \int p_t(z)\; F_{z,t}\big(v_\theta(z,t)\big)\; dz\, dt, \qquad F_{z,t}(c) := \int \big\| c - v_t(z\mid x)\big\|^2\, w_{z,t}(x)\, dx. \]
+          This is what "conditional on \(z_t = z\)" means: once \(t\) and \(z\) are fixed, the only randomness left is which \(x\) it came from (and with it \(\epsilon = \epsilon_{z,t}(x)\)), distributed by \(w_{z,t}\). The possible values of \(v_t\) are then \(v_t(z\mid x)\), one per \(x\).</p>
+          <p><b>4. Minimize each piece separately.</b> \(F_{z,t} : \mathbb{R}^d \to [0,\infty)\) is a convex quadratic in \(c\), with gradient
+          \[ \nabla_c F_{z,t}(c) = 2\int \big(c - v_t(z\mid x)\big)\, w_{z,t}(x)\, dx = 2\big(c - v(z,t)\big), \]
+          using \(\int w_{z,t} = 1\) and Board 4's definition of \(v\). So \(F_{z,t}\) is smallest at \(c = v(z,t)\). Since \(v_\theta(z,t)\) can be chosen separately at each \((z,t)\), the loss is smallest when \(v_\theta = v\) everywhere, assuming the family \(v_\theta\) can represent \(v\).</p>
+          <p>Steps 2 and 3 are the same bookkeeping as Board 4; only step 4 is new. It is the familiar fact that the point minimizing the average squared distance to a weighted set of points is their weighted centroid.</p>
+        </div>
+      </section>
+
+      <section>
+        <h3>See it with \(d = 1\)</h3>
+        <div class="demo">
+          <svg id="regress" viewBox="0 0 360 300" role="img" aria-label="Scatter plot of position z_t against target v_t for random training pairs at a chosen t, with the exact marginal field v(z,t) drawn through the middle of the cloud."></svg>
+          <div class="demo-side">
+            <div class="demo-controls">
+              <label for="regt">\(t\) <input id="regt" type="range" min="0.05" max="0.95" step="0.01" value="0.5"><span class="tval" id="regtval">0.50</span></label>
+            </div>
+            <p>Each dot is one training example at this \(t\): horizontal is its input \(z_t\), vertical is its target \(v_t = \epsilon - x\). Data is two clusters at \(\pm 2\), as before.</p>
+            <p>The targets are noisy: dots at the same \(z_t\) have different \(v_t\), because they came from different \(x\) (step 3). The <span class="sym-z">purple curve</span> is the exact \(v(z,t)\). It runs through the middle of the cloud at each \(z\), which is what least squares finds.</p>
+            <p class="readout" id="regread"></p>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h3>Slide 58's "same gradients", precisely</h3>
+        <div class="formal">
+          <p>The loss you would want is \(\mathcal{L}_{\text{FM}}(\theta) = \mathbb{E}\,\|v_\theta(z_t,t) - v(z_t,t)\|^2\), but it needs \(v\). Expand \(\|v_\theta - v_t\|^2\) by adding and subtracting \(v\):
+          \[ \|v_\theta - v_t\|^2 = \|v_\theta - v\|^2 + 2\,\langle v_\theta - v,\; v - v_t\rangle + \|v - v_t\|^2. \]
+          Given \(z_t\) and \(t\), the factor \(v_\theta - v\) is fixed and \(\mathbb{E}[v - v_t \mid z_t] = 0\), so the middle term averages to zero. Hence
+          \[ \mathcal{L}_{\text{CFM}}(\theta) = \mathcal{L}_{\text{FM}}(\theta) + C, \qquad C = \mathbb{E}\,\|v(z_t,t) - v_t\|^2, \]
+          and \(C\) does not involve \(\theta\). The two losses differ by a constant, so they have the same gradients and the same minimizer. This is Lipman et al.'s Theorem 2. (It is Pythagoras: the error splits into an orthogonal part you can fix and a part you cannot.)</p>
+        </div>
+      </section>
+
+      <section>
+        <h3>In practice: one training step with a minibatch</h3>
+        <div class="formal">
+          <p>The triple integral in step 1 is never computed. Each training step estimates it from a few random draws (Monte Carlo) and takes one gradient step. With a training set \(\{x^{(1)}, \dots, x^{(N)}\}\) and batch size \(B\):</p>
+<pre class="code">repeat:
+  pick B indices uniformly from 1..N        →  x_1, …, x_B   (training images)
+  draw fresh ε_i ~ N(0, I), one per image   →  ε_1, …, ε_B
+  draw fresh t_i ~ Uniform[0, 1], one each  →  t_1, …, t_B
+  z_i      = a(t_i)·x_i  + b(t_i)·ε_i       # input   (linear: (1−t_i)x_i + t_i ε_i)
+  target_i = a′(t_i)·x_i + b′(t_i)·ε_i      # target  (linear: ε_i − x_i)
+  L̂(θ) = (1/B) Σ_i ‖ v_θ(z_i, t_i) − target_i ‖²
+  θ ← θ − η ∇_θ L̂(θ)                        # η = step size; Adam is common instead</pre>
+          <p><b>Why this is legitimate.</b> \(\hat{L}(\theta)\) is an average of \(B\) independent samples of the integrand, so its expectation is \(\mathcal{L}_{\text{CFM}}(\theta)\) and its gradient is an unbiased estimate of \(\nabla_\theta \mathcal{L}_{\text{CFM}}\). That is all stochastic gradient descent needs.</p>
+          <p><b>Every revisit is new.</b> Each time an image comes up again, it gets a new \(\epsilon\) and a new \(t\), so training sees each \(x\) along many different straight lines.</p>
+          <p><b>One honest caveat.</b> Sampling from a finite training set replaces \(p_{\text{data}}\) with the uniform distribution on those \(N\) images. The exact minimizer is then the field for that finite set, whose ODE can only reproduce training images. That models still produce new images relies on \(v_\theta\) not fitting that field perfectly. This is an active research question, not something the slides or Lipman et al. 2023 address.</p>
+        </div>
+      </section>
+
+      <div class="warn">
+        <h3>Notation on slides 56–58</h3>
+        <p>Slide 56 writes the target as \(v_t(z_t \mid x)\) and slide 58 as plain \(v_t\). Board 3 showed these are equal. Slide 58 also writes \(\mathcal{L}_{\text{CFM}}\) and \(\mathcal{L}_{\text{FM}}\) with a bare \(\mathbb{E}\); the draws are the ones listed under Types. Lipman et al. write the target as \(u_t(x \mid x_1)\), their name for the conditional field. For these straight-line paths it equals the slides' \(v_t\) exactly, by Board 3, so the losses are the same.</p>
+      </div>
+
+      <section>
+        <h3>Check yourself</h3>
+        <details class="q">
+          <summary>1. Which \(c \in \mathbb{R}\) minimizes \((c-1)^2 + (c-3)^2 + (c-8)^2\)?</summary>
+          <div class="ans"><p>The derivative is \(2(3c - 12)\), so \(c = 4\), the mean of 1, 3, 8.</p></div>
+        </details>
+        <details class="q">
+          <summary>2. Can \(\mathcal{L}_{\text{CFM}}\) ever reach 0?</summary>
+          <div class="ans"><p>No (unless the data is trivial). Its minimum is the constant \(C\), the spread of the dots around the purple curve. Different pairs pass through the same \((z,t)\) with different \(v_t\), and one function cannot match all of them.</p></div>
+        </details>
+        <details class="q">
+          <summary>3. If \(t\) were only ever drawn from \([0.5, 1]\), what would go wrong?</summary>
+          <div class="ans"><p>Nothing in the loss constrains \(v_\theta\) for \(t &lt; 0.5\), so it would only learn \(v\) on half the time interval. The ODE from Board 5 has to run all the way to \(t = 0\).</p></div>
+        </details>
+      </section>
+
+      <p class="next"><b>Deferred:</b> what kind of function \(v_\theta\) is, and the non-uniform ways \(t\) is sampled in practice. <b>Coming up:</b> the Euler step on slide 59, which uses the learned \(v_\theta\) to generate.</p>
+
+      <section>
+        <h3>Sources for this board</h3>
+        <ol class="refs">
+          <li><span class="tag">FM vs CFM</span> Lipman et al., ICLR 2023. <a href="https://arxiv.org/abs/2210.02747" target="_blank" rel="noopener">arXiv:2210.02747</a>. Section 3.2 and Theorem 2: the two losses have identical gradients.</li>
+          <li><span class="tag">same objective</span> Liu, Gong, Liu, ICLR 2023. <a href="https://arxiv.org/abs/2209.03003" target="_blank" rel="noopener">arXiv:2209.03003</a>. Rectified flow trains by least squares onto \(X_1 - X_0\), justified by the same conditional-mean fact.</li>
+          <li><span class="tag">sampling \(t\)</span> Esser et al., ICML 2024. <a href="https://arxiv.org/abs/2403.03206" target="_blank" rel="noopener">arXiv:2403.03206</a>. Compares non-uniform ways of drawing \(t\) for large image models.</li>
+          <li><span class="tag">training loop</span> Lipman et al., “Flow Matching Guide and Code,” 2024. <a href="https://arxiv.org/abs/2412.06264" target="_blank" rel="noopener">arXiv:2412.06264</a>. Includes a short, runnable training loop of this shape.</li>
+        </ol>
+      </section>
+    </article>
+
+    <!-- ============ BOARD 7 ============ -->
+    <article class="board" id="b7" data-n="7" data-label="7 · the Euler step">
+      <div>
+        <p class="eyebrow">Board 7 · lecture slides 59–60</p>
+        <h2>Generating: walk backwards from noise in \(K\) steps</h2>
+      </div>
+
+      <div class="hero-eq">
+        <div class="eq">\[ \class{sym-z}{z}_{t_{k+1}} = \class{sym-z}{z}_{t_k} + (t_{k+1} - t_k)\; v_\theta\big(\class{sym-z}{z}_{t_k},\, t_k\big) \]</div>
+        <p class="src-note">Slide 59 writes one step as \(z_r = z_t + (r - t)\,v(z_t, t)\) with \(r &lt; t\). Here \(1 = t_0 &gt; t_1 &gt; \dots &gt; t_K = 0\), and the factor \(t_{k+1} - t_k\) is negative, so each step goes backwards in time.</p>
+      </div>
+
+      <section>
+        <h3>What this board uses from before</h3>
+        <ul class="habits">
+          <li><b>Board 5's claim</b><span>Solving \(\frac{d}{dt}z = v(z,t)\) backwards from \(z(1) \sim \mathcal{N}(0,I)\) gives \(z(0) \sim p_{\text{data}}\).</span></li>
+          <li><b>Board 6</b><span>Training produces \(v_\theta \approx v\). Generation uses \(v_\theta\), because \(v\) itself is never available.</span></li>
+        </ul>
+      </section>
+
+      <section>
+        <h3>The method: Euler's method, run backwards</h3>
+        <div class="formal">
+          <p>The exact solution satisfies slide 59's integral, \(z_r = z_t - \int_r^t v(z_\tau, \tau)\, d\tau\) for \(r &lt; t\). Euler's method replaces the integrand by its value at the start of the step, \(v(z_t, t)\), which gives the step above.</p>
+          <p>The whole sampler, with equal steps \(h = 1/K\):</p>
+<pre class="code">z ← draw from N(0, I)                 # start at t = 1
+for k = 0, 1, …, K−1:
+    t ← 1 − k·h
+    z ← z − h · v_θ(z, t)             # one network evaluation
+return z                              # approximately a sample from p_data</pre>
+          <p>Types: the sampler is a map \(\mathbb{R}^d \to \mathbb{R}^d\) applied to one noise draw. It is deterministic; the only randomness is the starting noise. Each step costs one evaluation of \(v_\theta\), which is the expensive part, so \(K\) is the cost knob. Papers report it as NFE (number of function evaluations).</p>
+          <p>A small detail that works out: the last step evaluates \(v_\theta\) at \(t = h\), never at \(t = 0\), where Board 4's field can misbehave.</p>
+        </div>
+      </section>
+
+      <section>
+        <h3>See it with \(d = 1\)</h3>
+        <div class="demo">
+          <svg id="euler" viewBox="0 0 360 300" role="img" aria-label="Euler sampler trajectories from noise at t equals 1 to t equals 0 for a chosen number of steps, compared with exact ODE solutions, and a histogram of the final samples against the data density."></svg>
+          <div class="demo-side">
+            <div class="demo-controls">
+              <label for="eulk">\(K\) <input id="eulk" type="range" min="1" max="40" step="1" value="4"><span class="tval" id="eulkval">4</span></label>
+            </div>
+            <p><span class="sym-z">Purple polylines</span>: Euler with \(K\) steps. <b>Faint grey curves</b>: the exact ODE solutions from the same starting points.</p>
+            <p><span class="sym-t">Amber bars</span> at the left edge: where 1,500 Euler samples end up. <b>Dashed outline</b>: \(p_{\text{data}}\), two clusters at \(\pm 2\).</p>
+            <p>To isolate the step-count error, the demo uses the exact \(v\) in place of a trained \(v_\theta\).</p>
+            <p class="readout" id="eulread"></p>
+          </div>
+        </div>
+        <p>Try \(K = 1\): every sample lands at 0, between the clusters. Then raise \(K\) and watch the two clusters form.</p>
+      </section>
+
+      <div class="warn">
+        <h3>Two separate sources of error</h3>
+        <p><b>Model error:</b> \(v_\theta\) is not exactly \(v\) (Board 6). <b>Discretization error:</b> Euler follows each step's starting direction in a straight line, so it cuts corners wherever the exact solution bends. For a smooth field the final error shrinks roughly in proportion to \(h = 1/K\) (Euler is "first order"). Higher-order solvers such as Heun's method or adaptive Runge–Kutta reach the same accuracy with fewer evaluations. Slide 38's sampler list (DDIM, DPM-solver) is the diffusion side of the same idea.</p>
+      </div>
+
+      <section>
+        <h3>Check yourself</h3>
+        <details class="q">
+          <summary>1. Linear schedule, exact \(v\), \(K = 1\). Show that every sample comes out as \(\mathbb{E}[x]\), the mean of the data.</summary>
+          <div class="ans"><p>One step from \(t = 1\) gives \(z_0 = \epsilon - v(\epsilon, 1)\). From Board 4, \(v(z,1) = z - \mathbb{E}[x \mid z_1 = z]\), and at \(t = 1\) the noisy point says nothing about \(x\), so \(\mathbb{E}[x \mid z_1 = z] = \mathbb{E}[x]\). Hence \(z_0 = \mathbb{E}[x]\) for every \(\epsilon\). For images this is one blurry average image.</p></div>
+        </details>
+        <details class="q">
+          <summary>2. If every exact solution curve were a straight line, how many Euler steps would you need?</summary>
+          <div class="ans"><p>One. Along a straight line traversed at constant speed, the velocity at the start is the velocity everywhere. The curves in the demo bend because the posterior mean \(\mathbb{E}[x \mid z_t = z]\) changes along the way. Rectified flow (Liu et al.) retrains on the model's own outputs to straighten the curves, so that few steps suffice.</p></div>
+        </details>
+        <details class="q">
+          <summary>3. In the demo the target is \(\pm 2\) with spread 0.3. Why does a small \(K\) produce samples that are too close to 0?</summary>
+          <div class="ans"><p>Early on (near \(t = 1\)), \(v\) points every sample toward the overall mean. Only later does it point toward the nearer cluster. A big step taken with the early direction overshoots toward the middle, and the remaining steps are too few to correct it.</p></div>
+        </details>
+      </section>
+
+      <p class="next"><b>Coming up:</b> slide 61, the relation to diffusion. It rewrites \(v\) in terms of a predicted noise, using Board 2's determinant.</p>
+
+      <section>
+        <h3>Sources for this board</h3>
+        <ol class="refs">
+          <li><span class="tag">sampling by ODE solve</span> Lipman et al., ICLR 2023. <a href="https://arxiv.org/abs/2210.02747" target="_blank" rel="noopener">arXiv:2210.02747</a>. Generate by solving the ODE with an off-the-shelf solver, and compare models by sample quality versus NFE.</li>
+          <li><span class="tag">straight paths, few steps</span> Liu, Gong, Liu, ICLR 2023. <a href="https://arxiv.org/abs/2209.03003" target="_blank" rel="noopener">arXiv:2209.03003</a>. Why straighter solution curves make Euler accurate with very few steps, and "reflow" to straighten them.</li>
+          <li><span class="tag">background</span> Any numerical-analysis text on Euler's method and its first-order error, e.g. the chapter on initial value problems in Burden &amp; Faires, <em>Numerical Analysis</em>.</li>
+        </ol>
+      </section>
+    </article>
+
+    <!-- ============ BOARD 8 ============ -->
+    <article class="board" id="b8" data-n="8" data-label="8 · what v_θ is">
+      <div>
+        <p class="eyebrow">Board 8 · lecture slides 35–36, 64 · deferred from Board 6</p>
+        <h2>\(v_\theta\) is a neural network: a big, adjustable formula</h2>
+      </div>
+
+      <div class="hero-eq">
+        <div class="eq">\[ v_\theta(z,t) = W_L\,\sigma\Big(W_{L-1}\cdots\,\sigma\big(W_1 \begin{bmatrix} z \\ \gamma(t) \end{bmatrix} + b_1\big)\cdots + b_{L-1}\Big) + b_L \]</div>
+        <p class="src-note">The simplest kind, a multilayer perceptron (MLP). \(\theta\) is every entry of every \(W_l\) and \(b_l\), listed as one long vector in \(\mathbb{R}^P\).</p>
+      </div>
+
+      <section>
+        <h3>The pieces, with types</h3>
+        <ul class="habits">
+          <li><b>\(\gamma(t)\)</b><span>\([0,1] \to \mathbb{R}^{2F}\): "time features" \(\big(\sin(\pi 2^k t), \cos(\pi 2^k t)\big)_{k=0}^{F-1}\). The network sees \(t\) as an extra input, so one network serves every \(t\). Slide 36: the noise level is "also network input".</span></li>
+          <li><b>\(W_l, b_l\)</b><span>A matrix and a vector per layer. Layer \(l\) maps \(\mathbb{R}^{n_{l-1}} \to \mathbb{R}^{n_l}\), where the widths \(n_l\) are design choices.</span></li>
+          <li><b>\(\sigma\)</b><span>\(\mathbb{R} \to \mathbb{R}\), applied to each entry. Without it the whole thing would be one affine map. The demo uses SiLU, \(\sigma(h) = h/(1 + e^{-h})\).</span></li>
+          <li><b>Output</b><span>The last layer has no \(\sigma\) and maps to \(\mathbb{R}^d\), so the output has the same shape as \(z\). That is the type Board 3 requires.</span></li>
+        </ul>
+      </section>
+
+      <section>
+        <h3>Why this family of functions</h3>
+        <div class="formal">
+          <p><b>Flexible enough.</b> With enough width, an MLP can approximate any continuous function on a bounded region as closely as you like (the universal approximation theorem). This is what Board 6's "assuming the family \(v_\theta\) can represent \(v\)" leans on.</p>
+          <p><b>Gradients are cheap.</b> \(v_\theta\) is a composition of simple maps, so the chain rule gives \(\nabla_\theta \hat L\) exactly. Done in the right order ("backpropagation"), it costs only a few times one evaluation, no matter how large \(P\) is. That is what makes Board 6's training loop feasible.</p>
+        </div>
+      </section>
+
+      <section>
+        <h3>Train one yourself (\(d = 2\))</h3>
+        <div class="demo lab">
+          <canvas id="lab8-canvas" width="360" height="360" role="img" aria-label="Plane showing data samples, samples generated by the current network, and the network's vector field at a chosen time"></canvas>
+          <div class="demo-side">
+            <div class="demo-controls">
+              <div class="btnrow">
+                <button class="btn" id="lab8-train" type="button">Train</button>
+                <button class="btn" id="lab8-reset" type="button">Reset to random θ</button>
+              </div>
+              <label for="lab8-t">field at \(t\) <input id="lab8-t" type="range" min="0.05" max="1" step="0.01" value="0.5"><span class="tval" id="lab8-tval">0.50</span></label>
+              <label for="lab8-field"><input id="lab8-field" type="checkbox" checked> show arrows</label>
+            </div>
+            <p><span class="sym-x">●</span> training data (two interleaved "moons"). <span class="sym-z">●</span> samples generated by the current \(v_\theta\): 300 noise draws, Euler with \(K = 20\) (Board 7). <b>Arrows</b>: \(-v_\theta(z,t)\), the direction generation moves.</p>
+            <p>The network: 10 inputs (\(z\) plus 8 time features), three hidden layers of 64, output 2. That is \(P = 9{,}154\) parameters. Each step uses a minibatch of 128 (Board 6's loop), with the Adam update rule.</p>
+            <p class="readout" id="lab8-read"></p>
+          </div>
+        </div>
+        <p>Before training, \(\theta\) is random and the generated samples are a meaningless smear. Press Train and watch them gather onto the moons within about a thousand steps. It runs in your browser (under a minute) and stops itself at 3,000 steps.</p>
+      </section>
+
+      <section>
+        <h3>For images, the same type with different internals</h3>
+        <ul class="habits">
+          <li><b>Same contract</b><span>Input: a noisy image \(z\) and the time \(t\). Output: an array the same shape as the image (slide 36).</span></li>
+          <li><b>Different family</b><span>An MLP on a flattened image ignores that nearby pixels are related, and would need far too many parameters. Image models use families that reuse the same parameters across positions: convolutional U-Nets, or Transformers (ViT, DiT). Stable Diffusion 3 uses a Transformer variant, MM-DiT, that also takes the text prompt as input (slide 64).</span></li>
+          <li><b>Smaller space</b><span>Large models usually run flow matching on a compressed version of each image: a separately trained encoder maps it to a smaller array, which plays the role of \(x\), and a decoder maps generated arrays back to images (slide 64's "image tokenizer"). Nothing else on the whiteboard changes; \(d\) is just smaller.</span></li>
+          <li><b>Scale</b><span>\(P\) runs from millions to billions. Esser et al.'s largest model has about 8 billion.</span></li>
+        </ul>
+      </section>
+
+      <section>
+        <h3>Check yourself</h3>
+        <details class="q">
+          <summary>1. Confirm \(P = 9{,}154\) for widths \(10 \to 64 \to 64 \to 64 \to 2\).</summary>
+          <div class="ans"><p>Each layer has \(n_{l-1} n_l\) matrix entries plus \(n_l\) bias entries: \(10\cdot64 + 64 = 704\), then \(64\cdot64 + 64 = 4{,}160\) twice, then \(64\cdot 2 + 2 = 130\). Total \(704 + 8{,}320 + 130 = 9{,}154\).</p></div>
+        </details>
+        <details class="q">
+          <summary>2. Why not train a separate network for each value of \(t\)?</summary>
+          <div class="ans"><p>There are infinitely many \(t\), and Euler (Board 7) needs \(v_\theta\) at whatever \(t_k\) it lands on. Feeding \(t\) in as an input gives one function of \((z,t)\), which is the type \(v\) has. It also lets nearby times share what they learn.</p></div>
+        </details>
+        <details class="q">
+          <summary>3. After training, a few generated points sit between the moons. Name two causes.</summary>
+          <div class="ans"><p>Model error (\(v_\theta \ne v\), the network has not fit perfectly) and step error (Euler with only \(K = 20\)). These are the two sources from Board 7. The next board looks at when the first one gets bad.</p></div>
+        </details>
+      </section>
+
+      <p class="next"><b>Coming up:</b> practical training issues, using this trainer on harder 2-D distributions.</p>
+
+      <section>
+        <h3>Sources for this board</h3>
+        <ol class="refs">
+          <li><span class="tag">transformer backbone</span> Peebles, Xie, “Scalable Diffusion Models with Transformers” (DiT), ICCV 2023. <a href="https://arxiv.org/abs/2212.09748" target="_blank" rel="noopener">arXiv:2212.09748</a>.</li>
+          <li><span class="tag">compressed space</span> Rombach et al., “High-Resolution Image Synthesis with Latent Diffusion Models,” CVPR 2022. <a href="https://arxiv.org/abs/2112.10752" target="_blank" rel="noopener">arXiv:2112.10752</a>.</li>
+          <li><span class="tag">MM-DiT, scale</span> Esser et al., ICML 2024. <a href="https://arxiv.org/abs/2403.03206" target="_blank" rel="noopener">arXiv:2403.03206</a>.</li>
+          <li><span class="tag">optimizer</span> Kingma, Ba, “Adam: A Method for Stochastic Optimization,” ICLR 2015. <a href="https://arxiv.org/abs/1412.6980" target="_blank" rel="noopener">arXiv:1412.6980</a>.</li>
+        </ol>
+      </section>
+    </article>
+
+    <!-- ============ BOARD 9 ============ -->
+    <article class="board" id="b9" data-n="9" data-label="9 · hard to fit">
+      <div>
+        <p class="eyebrow">Board 9 · practical training issues, in \(d = 2\)</p>
+        <h2>Why some distributions are harder to fit</h2>
+      </div>
+
+      <div class="hero-eq">
+        <div class="eq">\[ v(z,t) = \frac{z - \mathbb{E}[\class{sym-x}{x} \mid z_t = z]}{t} \]</div>
+        <p class="src-note">The linear-schedule field from Board 4, question 3. The difficulty sits in the division by \(t\) and in how \(\mathbb{E}[x \mid z_t = z]\) behaves as \(t \to 0\).</p>
+      </div>
+
+      <section>
+        <h3>Where the difficulty lives: near \(t = 0\)</h3>
+        <div class="formal">
+          <p>As \(t \to 0\), the noisy point \(z\) pins down which part of the data it came from (Board 4: the weights pile up on the nearest data). So \(\mathbb{E}[x \mid z_t = z]\) is close to "the nearest piece of data to \(z\)".</p>
+          <p>Halfway between two separate pieces of data, the nearest piece switches sides. \(\mathbb{E}[x\mid z_t = z]\) then jumps across the gap over a distance that shrinks with \(t\), and the division by \(t\) makes the jump in \(v\) larger still. So near \(t = 0\) the target field is steep and almost discontinuous along every "watershed" between pieces of data.</p>
+          <p>A network with limited capacity produces a smooth function and rounds off those jumps. Samples that reach a watershed late in generation get pushed only weakly to either side, and end up in the gap. More gaps, thinner pieces and tighter curves mean more watersheds, so more of these errors.</p>
+          <p>See it in the trainer: after training, set the field to \(t = 0.05\) and look between the pieces of data.</p>
+        </div>
+      </section>
+
+      <section>
+        <h3>Try it</h3>
+        <div class="demo lab">
+          <canvas id="lab9-canvas" width="360" height="360" role="img" aria-label="Plane showing a chosen 2-D data distribution, samples generated by the current network, and its vector field at a chosen time"></canvas>
+          <div class="demo-side">
+            <div class="demo-controls">
+              <label for="lab9-data">data
+                <select id="lab9-data">
+                  <option value="ring">thin ring</option>
+                  <option value="gauss8" selected>8 separated clusters</option>
+                  <option value="checker">checkerboard</option>
+                  <option value="spiral">spiral</option>
+                  <option value="moons">two moons (Board 8)</option>
+                </select>
+              </label>
+              <label for="lab9-width">hidden width
+                <select id="lab9-width">
+                  <option value="16">16 (P ≈ 800, fast)</option>
+                  <option value="64" selected>64 (P ≈ 9,200)</option>
+                </select>
+              </label>
+              <label for="lab9-k">Euler steps \(K\)
+                <select id="lab9-k">
+                  <option value="5">5</option>
+                  <option value="20" selected>20</option>
+                  <option value="60">60</option>
+                </select>
+              </label>
+              <div class="btnrow">
+                <button class="btn" id="lab9-train" type="button">Train</button>
+                <button class="btn" id="lab9-reset" type="button">Reset to random θ</button>
+              </div>
+              <label for="lab9-t">field at \(t\) <input id="lab9-t" type="range" min="0.05" max="1" step="0.01" value="0.5"><span class="tval" id="lab9-tval">0.50</span></label>
+              <label for="lab9-field"><input id="lab9-field" type="checkbox" checked> show arrows</label>
+            </div>
+            <p class="readout" id="lab9-read"></p>
+            <p>"On-data" counts generated samples within 0.15 of some data sample. It is a crude score, but unlike the loss it measures what you care about. Compare it with the score right after Reset, which is roughly what plain noise gets.</p>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h3>What I measured (one run each: 2,000 steps, batch 128, \(K = 20\))</h3>
+        <div class="tablewrap">
+          <table class="types3">
+            <thead><tr><th>Data</th><th>Untrained (plain noise)</th><th>Width 64</th><th>Width 16</th><th>Final loss (both widths)</th></tr></thead>
+            <tbody>
+              <tr><td>thin ring</td><td>8%</td><td>98%</td><td>94%</td><td>≈ 4.3–4.4</td></tr>
+              <tr><td>8 separated clusters</td><td>11%</td><td>90%</td><td>68%</td><td>≈ 4.1–4.2</td></tr>
+              <tr><td>checkerboard</td><td>66%</td><td>81%</td><td>69%</td><td>≈ 4.1–4.2</td></tr>
+              <tr><td>spiral</td><td>42%</td><td>69%</td><td>59%</td><td>≈ 4.1</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Read each row against its "untrained" column: plain noise already lands near a checkerboard or spiral fairly often, because those cover a lot of area. On the checkerboard the score barely separates width 16 from no training at all, so judge that one by eye. The trainer above runs to 3,000 steps rather than 2,000, so expect somewhat higher scores there, and different random draws move them by a few points. The ring has a single watershed, at its centre, where few samples go. Eight clusters, the checkerboard and the spiral have many.</p>
+      </section>
+
+      <section>
+        <h3>Four practical lessons</h3>
+        <ul class="habits">
+          <li><b>Capacity matters</b><span>The smaller network rounds the jumps more, and loses the most where there are many separate pieces (8 clusters: 90% → 68%).</span></li>
+          <li><b>The loss is a poor progress meter</b><span>On the spiral, widths 64 and 16 ended within 0.02 of each other in loss but 10 points apart on-data. The loss is dominated by Board 6's floor \(C\), which you never know, and the part training can improve is a small sliver on top. In practice people judge by samples and by sample-quality scores (for images, FID).</span></li>
+          <li><b>More steps cannot fix model error</b><span>Spiral, width 64: \(K = 5\) gave 60%, \(K = 20\) and \(K = 60\) both gave 69%. Raising \(K\) until nothing changes tells you what is left is the network's error, not Euler's.</span></li>
+          <li><b>Where the loss spends its effort</b><span>Uniform \(t\) weights all times equally. Esser et al. found that, for images, drawing middle values of \(t\) more often trained better. That is an empirical finding, not a theorem.</span></li>
+        </ul>
+      </section>
+
+      <section>
+        <h3>Check yourself</h3>
+        <details class="q">
+          <summary>1. \(d = 1\), linear schedule, two data points \(x = \pm 1\), \(t = 0.01\). Roughly what is \(v\) at \(z = 0.1\), and at \(z = -0.1\)?</summary>
+          <div class="ans"><p>At \(z = 0.1\) the weights sit almost entirely on \(x = +1\) (it is nearer to \((1-t)x\)), so \(v \approx (0.1 - 1)/0.01 = -90\). At \(z = -0.1\), by symmetry, \(v \approx +90\). The field jumps by about 180 across a gap of width 0.2. That is the near-discontinuity a smooth network has to imitate.</p></div>
+        </details>
+        <details class="q">
+          <summary>2. The loss barely separates good and bad models here. Why does training still work?</summary>
+          <div class="ans"><p>Board 6: \(\mathcal{L}_{\text{CFM}} = \mathcal{L}_{\text{FM}} + C\). The gradient only sees the \(\mathcal{L}_{\text{FM}}\) part, because \(C\) is constant in \(\theta\). Training is still pushed toward \(v\), even though the printed number is mostly \(C\).</p></div>
+        </details>
+        <details class="q">
+          <summary>3. Which error would you attack first on the spiral, and how?</summary>
+          <div class="ans"><p>Model error, since raising \(K\) did not help. Options: a wider or deeper network, more training steps, or a smaller step size late in training. Changing the sampler would not help.</p></div>
+        </details>
+      </section>
+
+      <section>
+        <h3>Sources for this board</h3>
+        <ol class="refs">
+          <li><span class="tag">sampling \(t\)</span> Esser et al., ICML 2024. <a href="https://arxiv.org/abs/2403.03206" target="_blank" rel="noopener">arXiv:2403.03206</a>. Non-uniform \(t\) sampling, compared experimentally.</li>
+          <li><span class="tag">2-D test sets</span> Tong et al., TMLR 2024. <a href="https://arxiv.org/abs/2302.00482" target="_blank" rel="noopener">arXiv:2302.00482</a>. Uses toy 2-D distributions such as moons and separated Gaussians to compare flow-matching variants.</li>
+          <li><span class="tag">FID</span> Heusel et al., “GANs Trained by a Two Time-Scale Update Rule Converge to a Local Nash Equilibrium,” NeurIPS 2017. <a href="https://arxiv.org/abs/1706.08500" target="_blank" rel="noopener">arXiv:1706.08500</a>. Introduces FID, the standard image sample-quality score.</li>
+          <li><span class="tag">measurements</span> The table above is from this whiteboard's own trainer, one run per cell. It is an illustration, not a benchmark.</li>
+        </ol>
+      </section>
+    </article>
+
+  </main>
+
+  <aside class="ledger" aria-label="Type ledger">
+    <h2>Type ledger</h2>
+    <p>Every symbol so far and what kind of object it is. Grows with each board.</p>
+
+    <div class="entry" data-since="1">
+      <div class="sig">\(d\)<span class="ty">: ℕ</span></div>
+      <div class="say">Dimension of one data point. A 64×64 RGB image has \(d = 64\cdot64\cdot3 = 12\,288\).</div>
+    </div>
+    <div class="entry" data-since="1">
+      <div class="sig">\(\class{sym-x}{x}\)<span class="ty">: ℝ^d</span></div>
+      <div class="say">One data point. Written \(x \sim p_{\text{data}}\) when it is drawn at random.</div>
+    </div>
+    <div class="entry" data-since="1">
+      <div class="sig">\(p_{\text{data}}\)<span class="ty">: probability distribution on ℝ^d</span></div>
+      <div class="say">Unknown. All we hold are samples from it (the training set).</div>
+    </div>
+    <div class="entry" data-since="1">
+      <div class="sig">\(\class{sym-eps}{\epsilon}\)<span class="ty">: ℝ^d</span></div>
+      <div class="say">One noise vector, \(\epsilon \sim p_{\text{prior}} = p_{\text{noise}} = \mathcal{N}(0, I_d)\).</div>
+    </div>
+    <div class="entry" data-since="1">
+      <div class="sig">\(\class{sym-t}{t}\)<span class="ty">: [0, 1]</span></div>
+      <div class="say">Continuous time. Here 0 = data end, 1 = noise end.</div>
+    </div>
+    <div class="entry" data-since="1">
+      <div class="sig">\(\class{sym-t}{a},\ \class{sym-t}{b}\)<span class="ty">: [0,1] → ℝ</span></div>
+      <div class="say">The "schedules". \(a_t\) is just \(a(t)\). Must satisfy \(a(0)=b(1)=1,\ a(1)=b(0)=0\).</div>
+    </div>
+    <div class="entry" data-since="1">
+      <div class="sig">\(\class{sym-z}{z_t}\)<span class="ty">: ℝ^d</span></div>
+      <div class="say">Shorthand for \(z(t;x,\epsilon)\), where \(z : [0,1]\times\mathbb{R}^d\times\mathbb{R}^d \to \mathbb{R}^d\).</div>
+    </div>
+    <div class="entry" data-since="1">
+      <div class="sig">\(p_t\)<span class="ty">: probability distribution on ℝ^d</span></div>
+      <div class="say">The distribution of \(z_t\) when \(x, \epsilon\) are drawn independently. \(p_0 = p_{\text{data}},\ p_1 = \mathcal{N}(0,I_d)\).</div>
+    </div>
+    <div class="entry" data-since="2">
+      <div class="sig">\(\class{sym-t}{a'},\ \class{sym-t}{b'}\)<span class="ty">: [0,1] → ℝ</span></div>
+      <div class="say">Derivatives in \(t\). Prime always means \(d/dt\) here. Standard rule: \(a' &lt; 0 &lt; b'\) on \((0,1)\).</div>
+    </div>
+    <div class="entry" data-since="2">
+      <div class="sig">\(a b' - a' b\)<span class="ty">: [0,1] → ℝ, &gt; 0 on (0,1)</span></div>
+      <div class="say">Determinant of \((x,\epsilon) \mapsto (z_t, v_t)\). Positive means data and noise can be recovered from position and velocity.</div>
+    </div>
+    <div class="entry" data-since="3">
+      <div class="sig">\(v_t\)<span class="ty">: ℝ^d</span></div>
+      <div class="say">Velocity of one path: \(a_t'x + b_t'\epsilon\). Needs both endpoints. Random when \(x, \epsilon\) are.</div>
+    </div>
+    <div class="entry" data-since="3">
+      <div class="sig">\(v_t(\cdot \mid x)\)<span class="ty">: ℝ^d → ℝ^d</span></div>
+      <div class="say">Conditional field, one per data point \(x\) and \(t \in (0,1]\). Satisfies \(v_t(z_t\mid x) = v_t\).</div>
+    </div>
+    <div class="entry" data-since="3">
+      <div class="sig">\(v\)<span class="ty">: ℝ^d × [0,1] → ℝ^d</span></div>
+      <div class="say">Marginal field \(v(z,t)\): average of \(v_t\) over the paths through \(z\) at time \(t\). Unknown, because it depends on \(p_{\text{data}}\).</div>
+    </div>
+    <div class="entry" data-since="3">
+      <div class="sig">\(v_\theta\)<span class="ty">: ℝ^d × [0,1] → ℝ^d</span></div>
+      <div class="say">Neural network with parameters \(\theta\), trained to approximate \(v\). Details deferred.</div>
+    </div>
+    <div class="entry" data-since="4">
+      <div class="sig">\(w_{z,t}(x) = p(x \mid z_t = z)\)<span class="ty">: ℝ^d × [0,1] × ℝ^d → [0, ∞)</span></div>
+      <div class="say">Posterior: which data points could have produced a noisy point at \(z\) at time \(t\). \(\propto p_{\text{data}}(x)\,\varphi(\epsilon_{z,t}(x))\). A density in \(x\): \(\int w_{z,t}(x)\,dx = 1\) for each fixed \(z, t\).</div>
+    </div>
+    <div class="entry" data-since="4">
+      <div class="sig">\(\class{sym-eps}{\epsilon_{z,t}}\)<span class="ty">: ℝ^d → ℝ^d</span></div>
+      <div class="say">Not standard; named here. \(x \mapsto (z - a_t x)/b_t\), the noise a line from \(x\) needs to pass through the probe \((z,t)\).</div>
+    </div>
+    <div class="entry" data-since="4">
+      <div class="sig">\(\mathbb{E}[g(x) \mid z_t = z]\)<span class="ty">: same type as g(x)</span></div>
+      <div class="say">\(\int g(x)\,w_{z,t}(x)\,dx\). A weighted average of \(g\), so a number or vector, not random. \(\mathbb{E}[x\mid z_t=z] \in \mathbb{R}^d\) is the posterior mean.</div>
+    </div>
+    <div class="entry" data-since="4">
+      <div class="sig">\(p(\epsilon \mid z_t = z)\)<span class="ty">: probability density on ℝ^d (in ε)</span></div>
+      <div class="say">Posterior over the noise. The pushforward of \(w_{z,t}\) under \(\epsilon_{z,t}\). \(\propto \varphi(\epsilon)\,p_{\text{data}}((z - b_t\epsilon)/a_t)\).</div>
+    </div>
+    <div class="entry" data-since="4">
+      <div class="sig">\(\varphi\)<span class="ty">: ℝ^d → (0, ∞)</span></div>
+      <div class="say">Density of \(\mathcal{N}(0, I_d)\): \((2\pi)^{-d/2} e^{-\|\epsilon\|^2/2}\).</div>
+    </div>
+    <div class="entry" data-since="4">
+      <div class="sig">\(p_t(z)\), \(p_{\text{data}}(x)\)<span class="ty">: ℝ^d → [0, ∞)</span></div>
+      <div class="say">Same letters as the distributions, now used as density functions. ML papers switch between the two meanings freely.</div>
+    </div>
+    <div class="entry" data-since="5">
+      <div class="sig">\(p_t(z \mid x)\)<span class="ty">: ℝ^d → [0, ∞) (in z)</span></div>
+      <div class="say">\(\mathcal{N}(z;\, a_t x,\, b_t^2 I)\): the Gaussian bump of mixture component \(x\). A density in \(z\), with \(x\) and \(t\) fixed.</div>
+    </div>
+    <div class="entry" data-since="5">
+      <div class="sig">\(J\)<span class="ty">: ℝ^d × [0,1] → ℝ^d</span></div>
+      <div class="say">Total flux, \(\int v_t(z\mid x)\,p_t(z\mid x)\,p_{\text{data}}(x)\,dx\). Physics name, not on the slides. Then \(v = J/p_t\): flux divided by density.</div>
+    </div>
+    <div class="entry" data-since="6">
+      <div class="sig">\(\theta\)<span class="ty">: ℝ^P</span></div>
+      <div class="say">Parameters: the adjustable numbers that pick out one function \(v_\theta\) from a family.</div>
+    </div>
+    <div class="entry" data-since="6">
+      <div class="sig">\(\mathcal{L}_{\text{CFM}},\ \mathcal{L}_{\text{FM}}\)<span class="ty">: ℝ^P → [0, ∞)</span></div>
+      <div class="say">Losses. CFM regresses \(v_\theta(z_t,t)\) onto \(v_t\) (computable); FM onto \(v(z_t,t)\) (not computable). They differ by a constant, so they share minimizers and gradients.</div>
+    </div>
+    <div class="entry" data-since="7">
+      <div class="sig">\(K,\ t_k\)<span class="ty">: ℕ, [0,1]</span></div>
+      <div class="say">Number of sampler steps and the time grid \(1 = t_0 &gt; \dots &gt; t_K = 0\). Equal steps: \(t_k = 1 - k/K\).</div>
+    </div>
+    <div class="entry" data-since="7">
+      <div class="sig">NFE<span class="ty">: ℕ</span></div>
+      <div class="say">Number of function evaluations: how many times the sampler calls \(v_\theta\). For Euler, NFE \(= K\).</div>
+    </div>
+    <div class="entry" data-since="8">
+      <div class="sig">\(\gamma\)<span class="ty">: [0,1] → ℝ^{2F}</span></div>
+      <div class="say">Time features fed to the network alongside \(z\): sines and cosines of \(t\) at several frequencies.</div>
+    </div>
+    <div class="entry" data-since="8">
+      <div class="sig">\(W_l,\ b_l,\ \sigma\)<span class="ty">: ℝ^{n_l×n_{l−1}}, ℝ^{n_l}, ℝ → ℝ</span></div>
+      <div class="say">One layer's matrix, bias vector, and the entrywise nonlinearity between layers. \(\theta\) lists all \(W_l, b_l\) entries.</div>
+    </div>
+    <div class="entry" data-since="9">
+      <div class="sig">"watershed"<span class="ty">: a set in ℝ^d</span></div>
+      <div class="say">This whiteboard's word, not standard: where the nearest piece of data switches. Near \(t = 0\), \(v\) jumps across it.</div>
+    </div>
+  </aside>
+</div>
+
+<script>
+(function () {
+  // ---------- board navigation ----------
+  const boards = Array.from(document.querySelectorAll('.board'));
+  const tabs = document.getElementById('tabs');
+  const entries = Array.from(document.querySelectorAll('.entry'));
+  function show(n) {
+    boards.forEach(b => { b.hidden = Number(b.dataset.n) !== n; });
+    tabs.querySelectorAll('button').forEach(btn => btn.setAttribute('aria-current', String(Number(btn.dataset.n) === n)));
+    entries.forEach(e => {
+      const since = Number(e.dataset.since);
+      e.hidden = since > n;
+      e.classList.toggle('is-new', since === n && n > 1);
+    });
+  }
+  boards.forEach(b => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.dataset.n = b.dataset.n;
+    btn.textContent = b.dataset.label;
+    btn.addEventListener('click', () => { show(Number(b.dataset.n)); window.scrollTo({ top: 0 }); });
+    tabs.appendChild(btn);
+  });
+  const fromHash = /^#b(\d+)$/.exec(location.hash);
+  const latest = Math.max(...boards.map(b => Number(b.dataset.n)));
+  show(fromHash && boards.some(b => b.dataset.n === fromHash[1]) ? Number(fromHash[1]) : latest);
+
+  // ---------- d = 2 demo ----------
+  const svg = document.getElementById('demo');
+  if (!svg) return;
+  const NS = 'http://www.w3.org/2000/svg';
+  let seed = 7;
+  function rand() { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }
+  function gauss() { const u = 1 - rand(), v = rand(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+  const centers = [[-2.3, 2.1], [2.3, 2.1], [0, -2.7]];
+  function sampleData() { const c = centers[Math.floor(rand() * 3)]; return [c[0] + 0.35 * gauss(), c[1] + 0.35 * gauss()]; }
+  const N = 160;
+  const pairs = Array.from({ length: N }, () => ({ x: sampleData(), e: [gauss(), gauss()] }));
+  let hi = { x: [-2.3, 2.1], e: [0.9, -0.6] };
+
+  const S = 38, C = 180;
+  const px = p => [C + S * p[0], C - S * p[1]];
+  function el(name, attrs, parent) { const n = document.createElementNS(NS, name); for (const k in attrs) {
+      // var() only works through CSS, not SVG presentation attributes
+      if (/^(fill|stroke|font-family)$/.test(k)) n.style.setProperty(k, attrs[k]); else n.setAttribute(k, attrs[k]);
+    } (parent || svg).appendChild(n); return n; }
+
+  // axes
+  el('line', { x1: 8, y1: C, x2: 352, y2: C, stroke: 'var(--rule)', 'stroke-width': 1 });
+  el('line', { x1: C, y1: 8, x2: C, y2: 352, stroke: 'var(--rule)', 'stroke-width': 1 });
+  el('text', { x: 346, y: C - 6, 'text-anchor': 'end', 'font-size': 11, fill: 'var(--muted)', 'font-family': 'var(--f-mono)' }).textContent = 'coord 1';
+  el('text', { x: C + 6, y: 18, 'font-size': 11, fill: 'var(--muted)', 'font-family': 'var(--f-mono)' }).textContent = 'coord 2';
+
+  const gData = el('g', { fill: 'var(--c-x)', opacity: 0.35 });
+  const gNoise = el('g', { fill: 'var(--c-eps)', opacity: 0.35 });
+  pairs.forEach(p => {
+    const a = px(p.x), b = px(p.e);
+    el('circle', { cx: a[0], cy: a[1], r: 2.2 }, gData);
+    el('circle', { cx: b[0], cy: b[1], r: 2.2 }, gNoise);
+  });
+  const gZ = el('g', { fill: 'var(--c-z)', opacity: 0.75 });
+  const zDots = pairs.map(() => el('circle', { r: 2.4 }, gZ));
+
+  const seg = el('line', { stroke: 'var(--c-z)', 'stroke-width': 1.5, 'stroke-dasharray': '4 3' });
+  const hx = el('circle', { r: 5, fill: 'var(--c-x)', stroke: 'var(--panel)', 'stroke-width': 1.5 });
+  const he = el('circle', { r: 5, fill: 'var(--c-eps)', stroke: 'var(--panel)', 'stroke-width': 1.5 });
+  const hz = el('circle', { r: 6, fill: 'var(--c-z)', stroke: 'var(--panel)', 'stroke-width': 2 });
+  const lx = el('text', { 'font-size': 14, 'font-style': 'italic', fill: 'var(--c-x)', 'font-family': 'Georgia, serif' }); lx.textContent = 'x';
+  const le = el('text', { 'font-size': 14, 'font-style': 'italic', fill: 'var(--c-eps)', 'font-family': 'Georgia, serif' }); le.textContent = 'ε';
+  const lz = el('text', { 'font-size': 14, 'font-style': 'italic', fill: 'var(--c-z)', 'font-family': 'Georgia, serif' }); lz.textContent = 'z_t';
+
+  const slider = document.getElementById('tslider'), tval = document.getElementById('tval');
+  const showAll = document.getElementById('showall'), readout = document.getElementById('readout');
+  const f = v => (v >= 0 ? ' ' : '') + v.toFixed(2);
+
+  function draw() {
+    const t = Number(slider.value);
+    tval.textContent = t.toFixed(2);
+    gZ.style.display = showAll.checked ? '' : 'none';
+    pairs.forEach((p, i) => {
+      const q = px([(1 - t) * p.x[0] + t * p.e[0], (1 - t) * p.x[1] + t * p.e[1]]);
+      zDots[i].setAttribute('cx', q[0]); zDots[i].setAttribute('cy', q[1]);
+    });
+    const z = [(1 - t) * hi.x[0] + t * hi.e[0], (1 - t) * hi.x[1] + t * hi.e[1]];
+    const a = px(hi.x), b = px(hi.e), c = px(z);
+    seg.setAttribute('x1', a[0]); seg.setAttribute('y1', a[1]); seg.setAttribute('x2', b[0]); seg.setAttribute('y2', b[1]);
+    hx.setAttribute('cx', a[0]); hx.setAttribute('cy', a[1]);
+    he.setAttribute('cx', b[0]); he.setAttribute('cy', b[1]);
+    hz.setAttribute('cx', c[0]); hz.setAttribute('cy', c[1]);
+    lx.setAttribute('x', a[0] - 16); lx.setAttribute('y', a[1] - 8);
+    le.setAttribute('x', b[0] + 8); le.setAttribute('y', b[1] + 16);
+    lz.setAttribute('x', c[0] + 9); lz.setAttribute('y', c[1] - 8);
+    readout.textContent = `x   = (${f(hi.x[0])}, ${f(hi.x[1])})\nε   = (${f(hi.e[0])}, ${f(hi.e[1])})\nz_t = ${(1 - t).toFixed(2)}·x + ${t.toFixed(2)}·ε = (${f(z[0])}, ${f(z[1])})`;
+  }
+  readout.style.whiteSpace = 'pre';
+  readout.style.overflowX = 'auto';
+  slider.addEventListener('input', draw);
+  showAll.addEventListener('change', draw);
+  document.getElementById('resample').addEventListener('click', () => { hi = { x: sampleData(), e: [gauss(), gauss()] }; draw(); });
+  draw();
+})();
+
+// ---------- board 2: schedule plot ----------
+(function () {
+  const svg = document.getElementById('sched');
+  if (!svg) return;
+  const NS = 'http://www.w3.org/2000/svg';
+  function el(name, attrs, parent) {
+    const n = document.createElementNS(NS, name);
+    for (const k in attrs) {
+      if (/^(fill|stroke|font-family)$/.test(k)) n.style.setProperty(k, attrs[k]); else n.setAttribute(k, attrs[k]);
+    }
+    (parent || svg).appendChild(n); return n;
+  }
+  const L = 40, R = 300, T = 16, B = 216, YMAX = 1.5;
+  const X = t => L + (R - L) * t, Y = v => B - (B - T) * v / YMAX;
+  [0, 0.5, 1, 1.5].forEach(v => {
+    el('line', { x1: L, x2: R, y1: Y(v), y2: Y(v), stroke: 'var(--rule)', 'stroke-width': 1 });
+    el('text', { x: L - 6, y: Y(v) + 4, 'text-anchor': 'end', 'font-size': 10, fill: 'var(--muted)', 'font-family': 'var(--f-mono)' }).textContent = v;
+  });
+  [0, 0.5, 1].forEach(t => {
+    el('text', { x: X(t), y: B + 16, 'text-anchor': 'middle', 'font-size': 10, fill: 'var(--muted)', 'font-family': 'var(--f-mono)' }).textContent = t;
+  });
+  el('text', { x: (L + R) / 2, y: B + 30, 'text-anchor': 'middle', 'font-size': 11, fill: 'var(--muted)', 'font-family': 'var(--f-mono)' }).textContent = 't';
+
+  const series = [
+    { key: 'a', color: 'var(--c-x)', dash: '', w: 2.2, f: (s, t) => s.a(t) },
+    { key: 'b', color: 'var(--c-eps)', dash: '', w: 2.2, f: (s, t) => s.b(t) },
+    { key: 'a+b', color: 'var(--muted)', dash: '5 4', w: 1.5, f: (s, t) => s.a(t) + s.b(t) },
+    { key: 'a²+b²', color: 'var(--c-z)', dash: '2 3', w: 1.8, f: (s, t) => s.a(t) ** 2 + s.b(t) ** 2 }
+  ];
+  const schedules = {
+    lin: { a: t => 1 - t, b: t => t },
+    cos: { a: t => Math.cos(Math.PI * t / 2), b: t => Math.sin(Math.PI * t / 2) }
+  };
+  const paths = series.map(s => el('path', { fill: 'none', stroke: s.color, 'stroke-width': s.w, 'stroke-dasharray': s.dash }));
+  const labels = series.map(s => el('text', { 'font-size': 11, fill: s.color, 'font-family': 'var(--f-mono)' }));
+  series.forEach((s, i) => { labels[i].textContent = s.key; });
+
+  function draw(name) {
+    const sch = schedules[name];
+    const ends = [];
+    series.forEach((s, i) => {
+      let d = '';
+      for (let k = 0; k <= 60; k++) { const t = k / 60; d += (k ? 'L' : 'M') + X(t).toFixed(1) + ' ' + Y(s.f(sch, t)).toFixed(1); }
+      paths[i].setAttribute('d', d);
+      // label at the right end; nudge apart where curves end at the same height
+      let y = Y(s.f(sch, 1)) + 4;
+      while (ends.some(e => Math.abs(e - y) < 12)) y -= 12;
+      ends.push(y);
+      labels[i].setAttribute('x', R + 6); labels[i].setAttribute('y', y);
+    });
+  }
+  document.querySelectorAll('input[name=sched]').forEach(r => r.addEventListener('change', () => draw(r.value)));
+  draw('lin');
+})();
+
+// ---------- board 3: crossing paths in d = 1 ----------
+(function () {
+  const svg = document.getElementById('cross');
+  if (!svg) return;
+  const NS = 'http://www.w3.org/2000/svg';
+  function el(name, attrs, parent) {
+    const n = document.createElementNS(NS, name);
+    for (const k in attrs) {
+      if (/^(fill|stroke|font-family)$/.test(k)) n.style.setProperty(k, attrs[k]); else n.setAttribute(k, attrs[k]);
+    }
+    (parent || svg).appendChild(n); return n;
+  }
+  let seed = 11;
+  function rand() { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }
+  function gauss() { const u = 1 - rand(), v = rand(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+  const sampleX = () => (rand() < 0.5 ? -2 : 2) + 0.3 * gauss();
+  const DRAWN = 140, TOTAL = 6000;
+  const pairs = Array.from({ length: TOTAL }, () => ({ x: sampleX(), e: gauss() }));
+
+  const L = 30, R = 330, T = 14, B = 270, ZMAX = 3.6;
+  const X = t => L + (R - L) * t, Y = z => T + (B - T) * (ZMAX - z) / (2 * ZMAX);
+  const tOf = px => (px - L) / (R - L), zOf = py => ZMAX - (py - T) * 2 * ZMAX / (B - T);
+
+  el('line', { x1: L, x2: R, y1: Y(0), y2: Y(0), stroke: 'var(--rule)', 'stroke-width': 1 });
+  [0, 1].forEach(t => el('line', { x1: X(t), x2: X(t), y1: T, y2: B, stroke: 'var(--rule)', 'stroke-width': 1 }));
+  const lab = (x, y, s, anchor, col) => { el('text', { x, y, 'text-anchor': anchor || 'middle', 'font-size': 11, fill: col || 'var(--muted)', 'font-family': 'var(--f-mono)' }).textContent = s; };
+  lab(X(0), B + 16, 't = 0'); lab(X(1), B + 16, 't = 1'); lab((L + R) / 2, B + 16, 't →');
+  lab(X(0) + 4, T + 10, 'data', 'start', 'var(--c-x)'); lab(X(1) - 4, T + 10, 'noise', 'end', 'var(--c-eps)');
+  lab(L - 6, Y(0) + 4, '0', 'end');
+
+  const gLines = el('g', { stroke: 'var(--c-z)', 'stroke-width': 1, opacity: 0.18 });
+  const lines = pairs.slice(0, DRAWN).map(p => el('line', { x1: X(0), y1: Y(p.x), x2: X(1), y2: Y(p.e) }, gLines));
+  const gHi = el('g', { stroke: 'var(--c-z)', 'stroke-width': 1.4, opacity: 0.85 });
+  pairs.slice(0, DRAWN).forEach(p => {
+    el('circle', { cx: X(0), cy: Y(p.x), r: 1.8, fill: 'var(--c-x)', opacity: 0.6 });
+    el('circle', { cx: X(1), cy: Y(p.e), r: 1.8, fill: 'var(--c-eps)', opacity: 0.6 });
+  });
+  const gArrows = el('g', {});
+  const probe = el('circle', { r: 6, fill: 'none', stroke: 'var(--ink)', 'stroke-width': 2 });
+
+  // arrow drawn in screen space along the direction (dt, dz) = (1, v)
+  function arrow(cx, cy, v, len, color, width, parent) {
+    const dx = R - L, dy = -v * (B - T) / (2 * ZMAX);
+    const n = Math.hypot(dx, dy), ux = dx / n, uy = dy / n;
+    const x2 = cx + ux * len, y2 = cy + uy * len;
+    el('line', { x1: cx, y1: cy, x2, y2, stroke: color, 'stroke-width': width, 'stroke-linecap': 'round' }, parent);
+    const hx = -ux * 7, hy = -uy * 7;
+    el('path', { d: `M${x2} ${y2} L${x2 + hx - uy * 4} ${y2 + hy + ux * 4} L${x2 + hx + uy * 4} ${y2 + hy - ux * 4} Z`, fill: color }, parent);
+  }
+
+  const read = document.getElementById('crossread');
+  read.style.whiteSpace = 'pre';
+  read.style.overflowX = 'auto';
+  let pt = { t: 0.45, z: 0.6 };
+  const TOL = 0.12;
+
+  function draw() {
+    probe.setAttribute('cx', X(pt.t)); probe.setAttribute('cy', Y(pt.z));
+    const zt = p => (1 - pt.t) * p.x + pt.t * p.e;
+    lines.forEach((ln, i) => {
+      const hit = Math.abs(zt(pairs[i]) - pt.z) < TOL;
+      ln.style.opacity = hit ? 0.9 : '';
+      ln.style.strokeWidth = hit ? 1.6 : '';
+    });
+    while (gArrows.firstChild) gArrows.removeChild(gArrows.firstChild);
+    const near = pairs.filter(p => Math.abs(zt(p) - pt.z) < TOL);
+    const shown = near.slice(0, 10);
+    shown.forEach(p => arrow(X(pt.t), Y(pt.z), p.e - p.x, 38, 'var(--muted)', 1.3, gArrows));
+    if (near.length) {
+      const avg = near.reduce((s, p) => s + (p.e - p.x), 0) / near.length;
+      arrow(X(pt.t), Y(pt.z), avg, 52, 'var(--c-z)', 3, gArrows);
+      const vs = near.map(p => p.e - p.x);
+      read.textContent = `probe: t = ${pt.t.toFixed(2)}, z = ${pt.z.toFixed(2)}\n` +
+        `pairs passing within ±${TOL}: ${near.length} of ${TOTAL}\n` +
+        `their v_t range: ${Math.min(...vs).toFixed(2)} to ${Math.max(...vs).toFixed(2)}\n` +
+        `average ≈ v(z, t) = ${avg.toFixed(2)}`;
+    } else {
+      read.textContent = `probe: t = ${pt.t.toFixed(2)}, z = ${pt.z.toFixed(2)}\nno sampled paths pass here (p_t is tiny), so v(z, t) is poorly estimated`;
+    }
+  }
+  function move(ev) {
+    const m = svg.getScreenCTM(); if (!m) return;
+    const p = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(m.inverse());
+    pt = { t: Math.min(0.97, Math.max(0.03, tOf(p.x))), z: Math.min(ZMAX - 0.1, Math.max(-ZMAX + 0.1, zOf(p.y))) };
+    draw();
+  }
+  let dragging = false;
+  svg.addEventListener('pointerdown', ev => { dragging = true; svg.setPointerCapture(ev.pointerId); move(ev); });
+  svg.addEventListener('pointermove', ev => { if (dragging) move(ev); });
+  svg.addEventListener('pointerup', () => { dragging = false; });
+  draw();
+})();
+
+// ---------- board 4: exact back-projection in d = 1 ----------
+(function () {
+  const svg = document.getElementById('backproj');
+  if (!svg) return;
+  const NS = 'http://www.w3.org/2000/svg';
+  function el(name, attrs, parent) {
+    const n = document.createElementNS(NS, name);
+    for (const k in attrs) {
+      if (/^(fill|stroke|font-family)$/.test(k)) n.style.setProperty(k, attrs[k]); else n.setAttribute(k, attrs[k]);
+    }
+    (parent || svg).appendChild(n); return n;
+  }
+  const phi = u => Math.exp(-u * u / 2) / Math.sqrt(2 * Math.PI);
+  const pdata = x => 0.5 * phi((x + 2) / 0.3) / 0.3 + 0.5 * phi((x - 2) / 0.3) / 0.3;
+
+  const L = 66, R = 294, T = 14, B = 270, ZMAX = 3.6, BULGE = 52;
+  const X = t => L + (R - L) * t, Y = z => T + (B - T) * (ZMAX - z) / (2 * ZMAX);
+  const tOf = px => (px - L) / (R - L), zOf = py => ZMAX - (py - T) * 2 * ZMAX / (B - T);
+
+  const defs = el('defs', {});
+  const cp = el('clipPath', { id: 'bp-clip' }, defs);
+  el('rect', { x: L, y: T, width: R - L, height: B - T }, cp);
+
+  el('line', { x1: L, x2: R, y1: Y(0), y2: Y(0), stroke: 'var(--rule)', 'stroke-width': 1 });
+  el('line', { x1: L, x2: L, y1: T, y2: B, stroke: 'var(--c-x)', 'stroke-width': 1.2 });
+  el('line', { x1: R, x2: R, y1: T, y2: B, stroke: 'var(--c-eps)', 'stroke-width': 1.2 });
+  const lab = (x, y, s, anchor, col) => { el('text', { x, y, 'text-anchor': anchor || 'middle', 'font-size': 11, fill: col || 'var(--muted)', 'font-family': 'var(--f-mono)' }).textContent = s; };
+  lab(L, B + 16, 't = 0'); lab(R, B + 16, 't = 1'); lab((L + R) / 2, B + 16, 't →');
+  lab(L - 4, T + 10, 'x', 'end', 'var(--c-x)'); lab(R + 4, T + 10, 'ε', 'start', 'var(--c-eps)');
+
+  // static outlines: p_data on the left, φ on the right
+  const zs = []; for (let z = -ZMAX; z <= ZMAX + 1e-9; z += 0.03) zs.push(z);
+  const pmax = pdata(2), fmax = phi(0);
+  el('path', { d: zs.map((z, i) => (i ? 'L' : 'M') + (L - BULGE * pdata(z) / pmax).toFixed(1) + ' ' + Y(z).toFixed(1)).join(''), fill: 'none', stroke: 'var(--c-x)', 'stroke-width': 1, 'stroke-dasharray': '3 3' });
+  el('path', { d: zs.map((z, i) => (i ? 'L' : 'M') + (R + BULGE * phi(z) / fmax).toFixed(1) + ' ' + Y(z).toFixed(1)).join(''), fill: 'none', stroke: 'var(--c-eps)', 'stroke-width': 1, 'stroke-dasharray': '3 3' });
+
+  const wLeft = el('path', { fill: 'var(--c-x)', 'fill-opacity': 0.35, stroke: 'var(--c-x)', 'stroke-width': 1.2 });
+  const wRight = el('path', { fill: 'var(--c-eps)', 'fill-opacity': 0.3, stroke: 'var(--c-eps)', 'stroke-width': 1.2 });
+  const gFan = el('g', { 'clip-path': 'url(#bp-clip)', stroke: 'var(--c-z)', 'stroke-width': 1.2 });
+  // line from E[x | z] through the probe; it ends at E[ε | z]
+  const meanLine = el('line', { stroke: 'var(--ink)', 'stroke-width': 1.5, 'stroke-dasharray': '6 4', 'clip-path': 'url(#bp-clip)' });
+  const meanX = el('circle', { r: 4.5, fill: 'var(--ink)' });
+  const meanE = el('circle', { r: 4.5, fill: 'var(--ink)' });
+  const gArrow = el('g', {});
+  const probe = el('circle', { r: 6, fill: 'none', stroke: 'var(--ink)', 'stroke-width': 2 });
+
+  function arrow(cx, cy, v, len, color, width) {
+    const dx = R - L, dy = -v * (B - T) / (2 * ZMAX);
+    const n = Math.hypot(dx, dy), ux = dx / n, uy = dy / n;
+    const x2 = cx + ux * len, y2 = cy + uy * len;
+    el('line', { x1: cx, y1: cy, x2, y2, stroke: color, 'stroke-width': width, 'stroke-linecap': 'round' }, gArrow);
+    const hx = -ux * 8, hy = -uy * 8;
+    el('path', { d: `M${x2} ${y2} L${x2 + hx - uy * 5} ${y2 + hy + ux * 5} L${x2 + hx + uy * 5} ${y2 + hy - ux * 5} Z`, fill: color }, gArrow);
+  }
+
+  const read = document.getElementById('bpread');
+  read.style.whiteSpace = 'pre';
+  read.style.overflowX = 'auto';
+  let pt = { t: 0.4, z: 0.9 };
+
+  function draw() {
+    const t = pt.t, z = pt.z, a = 1 - t, b = t;
+    probe.setAttribute('cx', X(t)); probe.setAttribute('cy', Y(z));
+    // unnormalized weights over a fine grid of x
+    const xs = []; for (let x = -5; x <= 5 + 1e-9; x += 0.005) xs.push(x);
+    const ws = xs.map(x => pdata(x) * phi((z - a * x) / b));
+    const W = ws.reduce((s, w) => s + w, 0);
+    const v = xs.reduce((s, x, i) => s + ws[i] * (z - x) / t, 0) / W;
+    const xbar = xs.reduce((s, x, i) => s + ws[i] * x, 0) / W;
+
+    // left: w(x); right: weight on ε, i.e. φ(ε)·p_data(x(ε)) with x(ε) = (z − bε)/a
+    const wl = zs.map(x => pdata(x) * phi((z - a * x) / b));
+    const wr = zs.map(e => phi(e) * pdata((z - b * e) / a));
+    const ml = Math.max(...wl) || 1, mr = Math.max(...wr) || 1;
+    wLeft.setAttribute('d', `M${L} ${Y(zs[0])}` + zs.map((x, i) => 'L' + (L - BULGE * wl[i] / ml).toFixed(1) + ' ' + Y(x).toFixed(1)).join('') + `L${L} ${Y(zs[zs.length - 1])}Z`);
+    wRight.setAttribute('d', `M${R} ${Y(zs[0])}` + zs.map((e, i) => 'L' + (R + BULGE * wr[i] / mr).toFixed(1) + ' ' + Y(e).toFixed(1)).join('') + `L${R} ${Y(zs[zs.length - 1])}Z`);
+
+    while (gFan.firstChild) gFan.removeChild(gFan.firstChild);
+    for (let x = -ZMAX; x <= ZMAX + 1e-9; x += 0.1) {
+      const w = pdata(x) * phi((z - a * x) / b) / ml;
+      if (w < 0.02) continue;
+      const e = (z - a * x) / b;
+      el('line', { x1: X(0), y1: Y(x), x2: X(1), y2: Y(e), 'stroke-opacity': (0.08 + 0.8 * w).toFixed(2) }, gFan);
+    }
+    const ebar = (z - a * xbar) / b;
+    meanLine.setAttribute('x1', X(0)); meanLine.setAttribute('y1', Y(xbar));
+    meanLine.setAttribute('x2', X(1)); meanLine.setAttribute('y2', Y(ebar));
+    meanX.setAttribute('cx', X(0)); meanX.setAttribute('cy', Y(xbar));
+    meanE.setAttribute('cx', X(1)); meanE.setAttribute('cy', Y(Math.max(-ZMAX, Math.min(ZMAX, ebar))));
+    while (gArrow.firstChild) gArrow.removeChild(gArrow.firstChild);
+    arrow(X(t), Y(z), v, 54, 'var(--c-z)', 3);
+
+    read.textContent = `probe: t = ${t.toFixed(2)}, z = ${z.toFixed(2)}\n` +
+      `E[x | z_t = z] = ${xbar.toFixed(2)}\n` +
+      `E[ε | z_t = z] = (z − a·E[x | z]) / b = ${((z - a * xbar) / b).toFixed(2)}\n` +
+      `v(z, t) = (z − E[x | z_t = z]) / t = ${v.toFixed(2)}`;
+  }
+  function move(ev) {
+    const m = svg.getScreenCTM(); if (!m) return;
+    const p = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(m.inverse());
+    pt = { t: Math.min(0.97, Math.max(0.03, tOf(p.x))), z: Math.min(ZMAX - 0.1, Math.max(-ZMAX + 0.1, zOf(p.y))) };
+    draw();
+  }
+  let dragging = false;
+  svg.addEventListener('pointerdown', ev => { dragging = true; svg.setPointerCapture(ev.pointerId); move(ev); });
+  svg.addEventListener('pointermove', ev => { if (dragging) move(ev); });
+  svg.addEventListener('pointerup', () => { dragging = false; });
+  draw();
+})();
+
+// ---------- board 6: regression of v_t on z_t in d = 1 ----------
+(function () {
+  const svg = document.getElementById('regress');
+  if (!svg) return;
+  const NS = 'http://www.w3.org/2000/svg';
+  function el(name, attrs, parent) {
+    const n = document.createElementNS(NS, name);
+    for (const k in attrs) {
+      if (/^(fill|stroke|font-family)$/.test(k)) n.style.setProperty(k, attrs[k]); else n.setAttribute(k, attrs[k]);
+    }
+    (parent || svg).appendChild(n); return n;
+  }
+  let seed = 31;
+  function rand() { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }
+  function gauss() { const u = 1 - rand(), v = rand(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+
+  // p_data = ½N(−2, s²) + ½N(2, s²); linear schedule
+  const MU = [-2, 2], S2 = 0.09, N = 700;
+  const pairs = Array.from({ length: N }, () => ({ x: MU[rand() < 0.5 ? 0 : 1] + 0.3 * gauss(), e: gauss() }));
+  function postMean(z, t) {
+    const a = 1 - t, b = t;
+    let num = 0, den = 0;
+    for (const m of MU) {
+      const vk = a * a * S2 + b * b;
+      const r = Math.exp(-((z - a * m) ** 2) / (2 * vk)) / Math.sqrt(vk);
+      num += r * (m + (a * S2 / vk) * (z - a * m));
+      den += r;
+    }
+    return num / den;
+  }
+  const vfield = (z, t) => (z - postMean(z, t)) / t;
+
+  const L = 34, R = 346, T = 12, B = 268, ZMAX = 3.6, VMAX = 6.5;
+  const X = z => L + (R - L) * (z + ZMAX) / (2 * ZMAX), Y = v => T + (B - T) * (VMAX - v) / (2 * VMAX);
+  el('line', { x1: L, x2: R, y1: Y(0), y2: Y(0), stroke: 'var(--rule)', 'stroke-width': 1 });
+  el('line', { x1: X(0), x2: X(0), y1: T, y2: B, stroke: 'var(--rule)', 'stroke-width': 1 });
+  const lab = (x, y, s, anchor) => { el('text', { x, y, 'text-anchor': anchor || 'middle', 'font-size': 11, fill: 'var(--muted)', 'font-family': 'var(--f-mono)' }).textContent = s; };
+  lab(R, Y(0) + 14, 'z_t →', 'end'); lab(X(0) + 6, T + 10, 'v_t ↑', 'start');
+  [-3, 3].forEach(z => lab(X(z), B + 14, String(z)));
+  [-5, 5].forEach(v => lab(L - 4, Y(v) + 4, String(v), 'end'));
+
+  const defs = el('defs', {});
+  const cp = el('clipPath', { id: 'reg-clip' }, defs);
+  el('rect', { x: L, y: T, width: R - L, height: B - T }, cp);
+  const gDots = el('g', { fill: 'var(--c-x)', opacity: 0.45, 'clip-path': 'url(#reg-clip)' });
+  const dots = pairs.map(() => el('circle', { r: 2 }, gDots));
+  const curve = el('path', { fill: 'none', stroke: 'var(--c-z)', 'stroke-width': 2.6, 'clip-path': 'url(#reg-clip)' });
+
+  const slider = document.getElementById('regt'), tval = document.getElementById('regtval'), read = document.getElementById('regread');
+  read.style.whiteSpace = 'pre';
+  read.style.overflowX = 'auto';
+  function draw() {
+    const t = Number(slider.value);
+    tval.textContent = t.toFixed(2);
+    let sse = 0;
+    pairs.forEach((p, i) => {
+      const z = (1 - t) * p.x + t * p.e, v = p.e - p.x;
+      dots[i].setAttribute('cx', X(z)); dots[i].setAttribute('cy', Y(v));
+      sse += (vfield(z, t) - v) ** 2;
+    });
+    let d = '';
+    for (let k = 0; k <= 160; k++) { const z = -ZMAX + 2 * ZMAX * k / 160; d += (k ? 'L' : 'M') + X(z).toFixed(1) + ' ' + Y(vfield(z, t)).toFixed(1); }
+    curve.setAttribute('d', d);
+    read.textContent = `t = ${t.toFixed(2)}, ${N} training pairs\n` +
+      `mean squared error of the purple curve: ${(sse / N).toFixed(2)}\n` +
+      `(about the floor C at this t; no function does better on average)`;
+  }
+  slider.addEventListener('input', draw);
+  draw();
+})();
+
+// ---------- board 7: Euler sampler in d = 1 ----------
+(function () {
+  const svg = document.getElementById('euler');
+  if (!svg) return;
+  const NS = 'http://www.w3.org/2000/svg';
+  function el(name, attrs, parent) {
+    const n = document.createElementNS(NS, name);
+    for (const k in attrs) {
+      if (/^(fill|stroke|font-family)$/.test(k)) n.style.setProperty(k, attrs[k]); else n.setAttribute(k, attrs[k]);
+    }
+    (parent || svg).appendChild(n); return n;
+  }
+  let seed = 47;
+  function rand() { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }
+  function gauss() { const u = 1 - rand(), v = rand(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+
+  // p_data = ½N(−2, s²) + ½N(2, s²); linear schedule; exact v stands in for v_θ
+  const MU = [-2, 2], S2 = 0.09;
+  function postMean(z, t) {
+    const a = 1 - t, b = t;
+    let num = 0, den = 0;
+    for (const m of MU) {
+      const vk = a * a * S2 + b * b;
+      const r = Math.exp(-((z - a * m) ** 2) / (2 * vk)) / Math.sqrt(vk);
+      num += r * (m + (a * S2 / vk) * (z - a * m));
+      den += r;
+    }
+    return num / den;
+  }
+  const vfield = (z, t) => { const tt = Math.max(t, 1e-4); return (z - postMean(z, tt)) / tt; };
+  const pdata = z => MU.reduce((s, m) => s + 0.5 * Math.exp(-((z - m) ** 2) / (2 * S2)) / Math.sqrt(2 * Math.PI * S2), 0);
+
+  const N = 1500, SHOWN = 36;
+  const starts = Array.from({ length: N }, gauss);
+
+  // exact reference curves (fine RK4) for the shown starting points
+  const FINE = 200;
+  const exactPaths = starts.slice(0, SHOWN).map(z0 => {
+    const pts = [z0]; let z = z0; const h = -1 / FINE;
+    for (let k = 0; k < FINE; k++) {
+      const t = 1 + k * h;
+      const k1 = vfield(z, t), k2 = vfield(z + h / 2 * k1, t + h / 2), k3 = vfield(z + h / 2 * k2, t + h / 2), k4 = vfield(z + h * k3, t + h);
+      z += h / 6 * (k1 + 2 * k2 + 2 * k3 + k4); pts.push(z);
+    }
+    return pts;
+  });
+  const exactEnds = starts.map(z0 => {
+    let z = z0; const h = -1 / FINE;
+    for (let k = 0; k < FINE; k++) {
+      const t = 1 + k * h;
+      const k1 = vfield(z, t), k2 = vfield(z + h / 2 * k1, t + h / 2), k3 = vfield(z + h / 2 * k2, t + h / 2), k4 = vfield(z + h * k3, t + h);
+      z += h / 6 * (k1 + 2 * k2 + 2 * k3 + k4);
+    }
+    return z;
+  });
+
+  const L = 82, R = 340, T = 14, B = 270, ZMAX = 3.6, HW = 70;
+  const X = t => L + (R - L) * t, Y = z => T + (B - T) * (ZMAX - z) / (2 * ZMAX);
+  el('line', { x1: L, x2: R, y1: Y(0), y2: Y(0), stroke: 'var(--rule)', 'stroke-width': 1 });
+  el('line', { x1: L, x2: L, y1: T, y2: B, stroke: 'var(--c-x)', 'stroke-width': 1.2 });
+  el('line', { x1: R, x2: R, y1: T, y2: B, stroke: 'var(--c-eps)', 'stroke-width': 1.2 });
+  const lab = (x, y, s, anchor, col) => { el('text', { x, y, 'text-anchor': anchor || 'middle', 'font-size': 11, fill: col || 'var(--muted)', 'font-family': 'var(--f-mono)' }).textContent = s; };
+  lab(L, B + 16, 't = 0'); lab(R, B + 16, 't = 1'); lab((L + R) / 2, B + 16, '← steps run this way');
+  lab(R - 4, T + 10, 'noise', 'end', 'var(--c-eps)');
+
+  const defs = el('defs', {});
+  const cp = el('clipPath', { id: 'eul-clip' }, defs);
+  el('rect', { x: L, y: T, width: R - L, height: B - T }, cp);
+  const gExact = el('g', { fill: 'none', stroke: 'var(--muted)', 'stroke-width': 1, opacity: 0.45, 'clip-path': 'url(#eul-clip)' });
+  exactPaths.forEach(pts => el('path', { d: pts.map((z, k) => (k ? 'L' : 'M') + X(1 - k / FINE).toFixed(1) + ' ' + Y(z).toFixed(1)).join('') }, gExact));
+  const gEuler = el('g', { fill: 'none', stroke: 'var(--c-z)', 'stroke-width': 1.4, opacity: 0.85, 'clip-path': 'url(#eul-clip)' });
+  const eulerPaths = exactPaths.map(() => el('path', {}, gEuler));
+  const gKnots = el('g', { fill: 'var(--c-z)', 'clip-path': 'url(#eul-clip)' });
+
+  // histogram of final samples to the left of t = 0, data density as dashed outline
+  const hist = el('path', { fill: 'var(--c-t)', 'fill-opacity': 0.55, stroke: 'none' });
+  const BINS = 60, BW = 2 * ZMAX / BINS;
+  const zs = []; for (let z = -ZMAX; z <= ZMAX + 1e-9; z += 0.03) zs.push(z);
+  const dpeak = pdata(2);
+  const outline = el('path', { fill: 'none', stroke: 'var(--ink)', 'stroke-width': 1.3, 'stroke-dasharray': '4 3' });
+  outline.setAttribute('d', zs.map((z, i) => (i ? 'L' : 'M') + (L - HW * pdata(z) / dpeak).toFixed(1) + ' ' + Y(z).toFixed(1)).join(''));
+
+  const slider = document.getElementById('eulk'), kval = document.getElementById('eulkval'), read = document.getElementById('eulread');
+  read.style.whiteSpace = 'pre';
+  read.style.overflowX = 'auto';
+
+  function euler(z0, K, keep) {
+    let z = z0; const h = 1 / K; const pts = keep ? [z] : null;
+    for (let k = 0; k < K; k++) { z = z - h * vfield(z, 1 - k * h); if (keep) pts.push(z); }
+    return keep ? pts : z;
+  }
+  function draw() {
+    const K = Number(slider.value);
+    kval.textContent = String(K);
+    while (gKnots.firstChild) gKnots.removeChild(gKnots.firstChild);
+    eulerPaths.forEach((p, i) => {
+      const pts = euler(starts[i], K, true);
+      p.setAttribute('d', pts.map((z, k) => (k ? 'L' : 'M') + X(1 - k / K).toFixed(1) + ' ' + Y(z).toFixed(1)).join(''));
+      if (K <= 12) pts.forEach((z, k) => el('circle', { cx: X(1 - k / K), cy: Y(z), r: 1.6 }, gKnots));
+    });
+    const ends = starts.map(z0 => euler(z0, K, false));
+    const counts = new Array(BINS).fill(0);
+    ends.forEach(z => { const i = Math.floor((z + ZMAX) / BW); if (i >= 0 && i < BINS) counts[i]++; });
+    // scale bars as a density on the same scale as p_data, but cap so a spike stays readable
+    let d = '';
+    counts.forEach((c, i) => {
+      const dens = c / (N * BW);
+      const w = Math.min(HW * 1.15, HW * dens / dpeak);
+      d += `M${L} ${Y(-ZMAX + (i + 1) * BW)}H${(L - w).toFixed(1)}V${Y(-ZMAX + i * BW)}H${L}Z`;
+    });
+    hist.setAttribute('d', d);
+    const err = ends.reduce((s, z, i) => s + Math.abs(z - exactEnds[i]), 0) / N;
+    const meanAbs = ends.reduce((s, z) => s + Math.abs(z), 0) / N;
+    read.textContent = `K = ${K}: ${K} evaluation${K === 1 ? '' : 's'} of v\n` +
+      `avg |z_0| of samples: ${meanAbs.toFixed(2)}   (data: ≈ 2.00)\n` +
+      `avg distance to exact ODE result: ${err.toFixed(3)}`;
+  }
+  slider.addEventListener('input', draw);
+  draw();
+})();
+
+// ---------- shared: tiny flow-matching trainer in d = 2 (MLP + Adam, manual backprop) ----------
+window.FlowLab = (function () {
+  function rng(seed) {
+    let s = seed;
+    const rand = () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+    const gauss = () => { const u = 1 - rand(), v = rand(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+    return { rand, gauss };
+  }
+
+  // 2-D toy distributions, roughly inside [-3, 3]²
+  const DATASETS = {
+    moons(r) {
+      const up = r.rand() < 0.5, a = Math.PI * r.rand();
+      const p = up ? [Math.cos(a), Math.sin(a)] : [1 - Math.cos(a), 0.5 - Math.sin(a)];
+      return [1.6 * (p[0] - 0.5) + 0.08 * r.gauss(), 1.6 * (p[1] - 0.25) + 0.08 * r.gauss()];
+    },
+    gauss8(r) {
+      const k = Math.floor(8 * r.rand()), a = 2 * Math.PI * k / 8;
+      return [2.2 * Math.cos(a) + 0.12 * r.gauss(), 2.2 * Math.sin(a) + 0.12 * r.gauss()];
+    },
+    checker(r) {
+      // 4×4 board of side 1.2; keep only "black" squares
+      for (;;) {
+        const i = Math.floor(4 * r.rand()), j = Math.floor(4 * r.rand());
+        if ((i + j) % 2) continue;
+        return [-2.4 + 1.2 * (i + r.rand()), -2.4 + 1.2 * (j + r.rand())];
+      }
+    },
+    spiral(r) {
+      const s = Math.sqrt(r.rand()), a = 4.5 * Math.PI * s, rad = 0.3 + 2.4 * s;
+      return [rad * Math.cos(a) + 0.06 * r.gauss(), rad * Math.sin(a) + 0.06 * r.gauss()];
+    },
+    ring(r) {
+      const a = 2 * Math.PI * r.rand();
+      return [2.3 * Math.cos(a) + 0.04 * r.gauss(), 2.3 * Math.sin(a) + 0.04 * r.gauss()];
+    }
+  };
+
+  const NF = 4; // time features: sin/cos(π 2^k t), k < NF
+  function embed(t, out, off) {
+    for (let k = 0; k < NF; k++) { const w = Math.PI * (1 << k) * t; out[off + 2 * k] = Math.sin(w); out[off + 2 * k + 1] = Math.cos(w); }
+  }
+
+  function MLP(sizes, seed) {
+    const r = rng(seed), L = sizes.length - 1;
+    const W = [], b = [], gW = [], gb = [], mW = [], vW = [], mb = [], vb = [];
+    for (let l = 0; l < L; l++) {
+      const nin = sizes[l], nout = sizes[l + 1];
+      const w = new Float32Array(nin * nout), scale = Math.sqrt(2 / nin) * (l === L - 1 ? 0.1 : 1);
+      for (let i = 0; i < w.length; i++) w[i] = scale * r.gauss();
+      W.push(w); b.push(new Float32Array(nout));
+      gW.push(new Float32Array(nin * nout)); gb.push(new Float32Array(nout));
+      mW.push(new Float32Array(nin * nout)); vW.push(new Float32Array(nin * nout));
+      mb.push(new Float32Array(nout)); vb.push(new Float32Array(nout));
+    }
+    const pre = sizes.map(n => new Float32Array(n)), act = sizes.map(n => new Float32Array(n));
+    const dA = sizes.map(n => new Float32Array(n)), dB = sizes.map(n => new Float32Array(n));
+    let P = 0; for (let l = 0; l < L; l++) P += W[l].length + b[l].length;
+    let step = 0;
+
+    function forward(inp) {
+      act[0].set(inp);
+      for (let l = 0; l < L; l++) {
+        const nin = sizes[l], nout = sizes[l + 1], w = W[l], a = act[l], last = l === L - 1;
+        for (let o = 0; o < nout; o++) {
+          let s = b[l][o]; const row = o * nin;
+          for (let i = 0; i < nin; i++) s += w[row + i] * a[i];
+          pre[l + 1][o] = s;
+          act[l + 1][o] = last ? s : s / (1 + Math.exp(-s));
+        }
+      }
+      return act[L];
+    }
+    // gout = dLoss/d(output); accumulates into gW, gb
+    function backward(gout) {
+      let delta = dA[L]; delta.set(gout);
+      for (let l = L - 1; l >= 0; l--) {
+        const nin = sizes[l], nout = sizes[l + 1], w = W[l], a = act[l], g = gW[l];
+        for (let o = 0; o < nout; o++) {
+          const d = delta[o]; if (d === 0) continue;
+          gb[l][o] += d; const row = o * nin;
+          for (let i = 0; i < nin; i++) g[row + i] += d * a[i];
+        }
+        if (l > 0) {
+          const nd = (l % 2) ? dB[l] : dA[l];
+          for (let i = 0; i < nin; i++) {
+            let s = 0;
+            for (let o = 0; o < nout; o++) s += w[o * nin + i] * delta[o];
+            const h = pre[l][i], sg = 1 / (1 + Math.exp(-h));
+            nd[i] = s * (sg + h * sg * (1 - sg));
+          }
+          delta = nd;
+        }
+      }
+    }
+    function zeroGrad() { for (let l = 0; l < L; l++) { gW[l].fill(0); gb[l].fill(0); } }
+    function adam(lr) {
+      step++;
+      const b1 = 0.9, b2 = 0.999, eps = 1e-8, c1 = 1 - Math.pow(b1, step), c2 = 1 - Math.pow(b2, step);
+      const upd = (p, g, m, v) => {
+        for (let i = 0; i < p.length; i++) {
+          const gi = g[i];
+          m[i] = b1 * m[i] + (1 - b1) * gi; v[i] = b2 * v[i] + (1 - b2) * gi * gi;
+          p[i] -= lr * (m[i] / c1) / (Math.sqrt(v[i] / c2) + eps);
+        }
+      };
+      for (let l = 0; l < L; l++) { upd(W[l], gW[l], mW[l], vW[l]); upd(b[l], gb[l], mb[l], vb[l]); }
+    }
+    return { forward, backward, zeroGrad, adam, P, get steps() { return step; } };
+  }
+
+  // cfg: { prefix, dataset, width, depth, lr, batch, maxSteps, K, boardId, datasetSelect, widthSelect }
+  function mount(cfg) {
+    const $ = id => document.getElementById(cfg.prefix + '-' + id);
+    const canvas = $('canvas'); if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const SIZE = 360, dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = SIZE * dpr; canvas.height = SIZE * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const SPAN = 3.4, px = x => SIZE / 2 + x * SIZE / (2 * SPAN), py = y => SIZE / 2 - y * SIZE / (2 * SPAN);
+
+    let datasetName = cfg.dataset, width = cfg.width, net, dataPts, refPts, gen, losses, lossEMA, cachedScore = null, running = false;
+    const r = rng(12345);
+    const inp = new Float32Array(2 + 2 * NF), gout = new Float32Array(2);
+    const G = 300, noise = (() => { const q = rng(99); return Array.from({ length: G }, () => [q.gauss(), q.gauss()]); })();
+
+    function v(z0, z1, t) { inp[0] = z0; inp[1] = z1; embed(t, inp, 2); const o = net.forward(inp); return [o[0], o[1]]; }
+    function generate() {
+      const K = cfg.K, h = 1 / K;
+      gen = noise.map(([a, c]) => {
+        let z0 = a, z1 = c;
+        for (let k = 0; k < K; k++) { const o = v(z0, z1, 1 - k * h); z0 -= h * o[0]; z1 -= h * o[1]; }
+        return [z0, z1];
+      });
+      cachedScore = cfg.score && refPts ? score() : null;
+    }
+    function reset() {
+      const sizes = [2 + 2 * NF]; for (let i = 0; i < cfg.depth; i++) sizes.push(width); sizes.push(2);
+      net = MLP(sizes, 7);
+      const q = rng(4242); dataPts = Array.from({ length: 700 }, () => DATASETS[datasetName](q));
+      losses = []; lossEMA = null;
+      const q2 = rng(777); refPts = Array.from({ length: 2000 }, () => DATASETS[datasetName](q2));
+      generate(); draw(); readout();
+    }
+    function score() {
+      let on = 0;
+      for (const g of gen) {
+        for (const p of refPts) { const dx = p[0] - g[0], dy = p[1] - g[1]; if (dx * dx + dy * dy < 0.0225) { on++; break; } }
+      }
+      return on / gen.length;
+    }
+    function trainStep() {
+      net.zeroGrad();
+      const B = cfg.batch; let loss = 0;
+      for (let n = 0; n < B; n++) {
+        const x = DATASETS[datasetName](r), e0 = r.gauss(), e1 = r.gauss(), t = r.rand();
+        const z0 = (1 - t) * x[0] + t * e0, z1 = (1 - t) * x[1] + t * e1;
+        const tg0 = e0 - x[0], tg1 = e1 - x[1];
+        inp[0] = z0; inp[1] = z1; embed(t, inp, 2);
+        const o = net.forward(inp);
+        const d0 = o[0] - tg0, d1 = o[1] - tg1;
+        loss += d0 * d0 + d1 * d1;
+        gout[0] = 2 * d0 / B; gout[1] = 2 * d1 / B;
+        net.backward(gout);
+      }
+      net.adam(cfg.lr);
+      loss /= B;
+      lossEMA = lossEMA === null ? loss : 0.98 * lossEMA + 0.02 * loss;
+      if (net.steps % 50 === 0) losses.push(lossEMA);
+    }
+    function color(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '#888'; }
+    function draw() {
+      const bg = color('--bg'), cx = color('--c-x'), cz = color('--c-z'), muted = color('--muted'), rule = color('--rule');
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, SIZE, SIZE);
+      ctx.strokeStyle = rule; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(0, py(0)); ctx.lineTo(SIZE, py(0)); ctx.moveTo(px(0), 0); ctx.lineTo(px(0), SIZE); ctx.stroke();
+      ctx.globalAlpha = 0.35; ctx.fillStyle = cx;
+      for (const p of dataPts) { ctx.beginPath(); ctx.arc(px(p[0]), py(p[1]), 1.8, 0, 7); ctx.fill(); }
+      if ($('field') && $('field').checked) {
+        const t = Number($('t').value);
+        ctx.globalAlpha = 0.7; ctx.strokeStyle = muted; ctx.fillStyle = muted; ctx.lineWidth = 1.1;
+        const N = 15;
+        for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+          const a = -3 + 6 * (i + 0.5) / N, c = -3 + 6 * (j + 0.5) / N;
+          const o = v(a, c, t), m = Math.hypot(o[0], o[1]); if (m < 1e-6) continue;
+          const len = Math.min(13, 3 + 3 * m), ux = -o[0] / m, uy = o[1] / m;   // −v, screen y flipped
+          const x0 = px(a), y0 = py(c), x1 = x0 + ux * len, y1 = y0 + uy * len;
+          ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x1 - 4 * ux - 2.5 * uy, y1 - 4 * uy + 2.5 * ux); ctx.lineTo(x1 - 4 * ux + 2.5 * uy, y1 - 4 * uy - 2.5 * ux); ctx.fill();
+        }
+      }
+      ctx.globalAlpha = 0.9; ctx.fillStyle = cz;
+      for (const p of gen) { ctx.beginPath(); ctx.arc(px(p[0]), py(p[1]), 2.1, 0, 7); ctx.fill(); }
+      ctx.globalAlpha = 1;
+      // loss sparkline, bottom-left
+      if (losses.length > 1) {
+        const w = 120, h = 36, x0 = 10, y0 = SIZE - 10 - h;
+        const lo = Math.min(...losses), hi = Math.max(...losses);
+        ctx.fillStyle = bg; ctx.globalAlpha = 0.85; ctx.fillRect(x0 - 4, y0 - 14, w + 8, h + 18); ctx.globalAlpha = 1;
+        ctx.fillStyle = muted; ctx.font = '10px ' + (color('--f-mono') || 'monospace'); ctx.fillText('loss', x0, y0 - 3);
+        ctx.strokeStyle = cz; ctx.lineWidth = 1.5; ctx.beginPath();
+        losses.forEach((l, i) => { const xx = x0 + w * i / (losses.length - 1), yy = y0 + h - h * (l - lo) / ((hi - lo) || 1); i ? ctx.lineTo(xx, yy) : ctx.moveTo(xx, yy); });
+        ctx.stroke();
+      }
+    }
+    function readout() {
+      const el = $('read'); if (!el) return;
+      el.textContent = `step ${net.steps.toLocaleString()} of ${cfg.maxSteps.toLocaleString()}` + (running ? '  (training)' : '') +
+        `\nloss (running avg): ${lossEMA === null ? '—' : lossEMA.toFixed(3)}\nparameters P = ${net.P.toLocaleString()}` +
+        (cachedScore !== null ? `\non-data: ${(100 * cachedScore).toFixed(0)}% of samples within 0.15 of the data (K = ${cfg.K})` : '');
+    }
+    let lastGen = 0;
+    function loop() {
+      if (!running) return;
+      const board = document.getElementById(cfg.boardId);
+      if (document.hidden || (board && board.hidden)) { setRunning(false); return; }
+      const start = performance.now();
+      while (performance.now() - start < 14 && net.steps < cfg.maxSteps) trainStep();
+      if (net.steps - lastGen >= 150 || net.steps >= cfg.maxSteps) { generate(); lastGen = net.steps; }
+      draw(); readout();
+      if (net.steps >= cfg.maxSteps) { setRunning(false); return; }
+      requestAnimationFrame(loop);
+    }
+    function setRunning(on) {
+      running = on;
+      $('train').textContent = on ? 'Pause' : (net.steps >= cfg.maxSteps ? 'Done' : 'Train');
+      if (!on) { generate(); draw(); }
+      readout();
+      if (on) requestAnimationFrame(loop);
+    }
+    $('train').addEventListener('click', () => { if (net.steps < cfg.maxSteps) setRunning(!running); });
+    $('reset').addEventListener('click', () => { running = false; lastGen = 0; reset(); $('train').textContent = 'Train'; });
+    if ($('t')) $('t').addEventListener('input', () => { $('tval').textContent = Number($('t').value).toFixed(2); draw(); });
+    if ($('field')) $('field').addEventListener('change', draw);
+    if ($('data')) $('data').addEventListener('change', () => { datasetName = $('data').value; running = false; lastGen = 0; reset(); $('train').textContent = 'Train'; });
+    if ($('k')) $('k').addEventListener('change', () => { cfg.K = Number($('k').value); generate(); draw(); readout(); });
+    if ($('width')) $('width').addEventListener('change', () => { width = Number($('width').value); running = false; lastGen = 0; reset(); $('train').textContent = 'Train'; });
+    // re-draw when the theme flips
+    if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
+    reset();
+  }
+  return { mount, DATASETS, MLP, embed, rng, NF };
+})();
+
+FlowLab.mount({ prefix: 'lab8', boardId: 'b8', dataset: 'moons', width: 64, depth: 3, lr: 2e-3, batch: 128, maxSteps: 3000, K: 20 });
+FlowLab.mount({ prefix: 'lab9', boardId: 'b9', dataset: 'gauss8', width: 64, depth: 3, lr: 2e-3, batch: 128, maxSteps: 3000, K: 20, score: true });
+</script>
