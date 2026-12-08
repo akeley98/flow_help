@@ -168,7 +168,7 @@
   #probe .row { cursor: default; outline: none; }
   #probe .hit { cursor: crosshair; touch-action: none; }
   .probe-side { max-width: 72ch; }
-  #curves, #sched, #flow { width: 100%; max-width: 360px; height: auto; display: block; background: var(--bg); border-radius: 4px; }
+  #curves, #sched, #flow, #regress { width: 100%; max-width: 360px; height: auto; display: block; background: var(--bg); border-radius: 4px; }
   .demo-controls select { font: 0.85rem var(--f-body); padding: 4px 6px; border: 1px solid var(--rule); border-radius: 4px; background: var(--bg); color: var(--ink); }
   .demo-controls select:focus-visible, .demo-controls input:focus-visible, .btn:focus-visible { outline: 2px solid var(--c-z); outline-offset: 2px; }
 </style>
@@ -660,6 +660,117 @@ return y                          # approximately a sample from p_data</pre>
       </section>
     </article>
 
+    <!-- ============ BOARD 7 ============ -->
+    <article class="board" id="b7" data-n="7" data-label="7 · the loss">
+      <div>
+        <p class="eyebrow">Board 7 · Part 3: training</p>
+        <h2>Learning \(v\) without ever computing it</h2>
+      </div>
+
+      <div class="hero-eq">
+        <div class="eq">\[ \begin{gathered} \mathcal{L}_{\text{FM}}(\theta) = \mathbb{E}_{t,\,x,\,\epsilon}\, \big\| v_\theta(\class{sym-z}{z_t}, t) - v(\class{sym-z}{z_t}, t) \big\|^2 \qquad \text{(ideal)} \\[6pt] \mathcal{L}_{\text{CFM}}(\theta) = \mathbb{E}_{t,\,x,\,\epsilon}\, \big\| v_\theta(\class{sym-z}{z_t}, t) - v_t \big\|^2 \qquad \text{(proxy)} \end{gathered} \]</div>
+        <p class="src-note">\(z_t = a_t x + b_t \epsilon\) and \(v_t = a_t' x + b_t' \epsilon\) are Board 2's position and velocity for the pair; with the linear schedule \(v_t = \epsilon - x\). The ideal loss compares against \(v\), which cannot be computed; the proxy compares against \(v_t\), which needs only \(x\), \(\epsilon\) and \(t\). The two differ by a constant (<a class="aside-link" href="#aside-cfm">see the aside</a>), so minimizing the proxy minimizes the ideal loss.</p>
+      </div>
+
+      <section>
+        <h3>The setup</h3>
+        <ul class="habits">
+          <li><b>\(v_\theta\)</b><span>A family of functions \(\mathbb{R}^d \times [0,1] \to \mathbb{R}^d\), the same type as \(v\), with one function for each parameter vector \(\theta \in \mathbb{R}^P\). In practice a neural network; Board 8 says more. Training means choosing \(\theta\) so that \(v_\theta \approx v\); generation then runs Board 6's sampler with \(v_\theta\) in place of \(v\).</span></li>
+          <li><b>The draws</b><span>The expectations average over three independent draws: \(t\) uniform on \([0,1]\), \(x \sim p_{\text{data}}\), \(\epsilon \sim \mathcal{N}(0, I_d)\). Each draw gives a point \(z_t\) on some pair's curve.</span></li>
+          <li><b>The obstacle</b><span>\(\mathcal{L}_{\text{FM}}\) compares \(v_\theta\) with \(v\) at those points, but \(v\) is Board 4's weighted average over \(p_{\text{data}}\), which cannot be computed.</span></li>
+          <li><b>The proxy</b><span>\(\mathcal{L}_{\text{CFM}}\) compares \(v_\theta\) with the velocity \(v_t\) of the one curve that was drawn. That needs only \(x\), \(\epsilon\) and \(t\).</span></li>
+        </ul>
+      </section>
+
+      <section>
+        <h3>Why the proxy aims at the right thing</h3>
+        <div class="prose">
+          <p>Fix a point \(z\) and time \(t\). The proxy's draws that land at \(z\) at time \(t\) come from all the curves through that point, in proportion to how likely each curve is, and each brings its own velocity as the target. Those are exactly the curves, velocities and weights of Board 4's average.</p>
+          <p>A least-squares fit to a weighted set of targets is minimized by their weighted average: for a single vector \(c\), \(\sum_i w_i \|c - u_i\|^2\) is smallest at \(c = \sum_i w_i u_i\) (when \(\sum_i w_i = 1\)). So at every point, the best value \(v_\theta(z,t)\) can take under the proxy is Board 4's \(v(z,t)\).</p>
+          <p>More precisely, \(\mathcal{L}_{\text{CFM}}(\theta) = \mathcal{L}_{\text{FM}}(\theta) + C\), where \(C\) does not depend on \(\theta\). The two losses have the same minimizers and the same gradients. The <a class="aside-link" href="#aside-cfm">aside</a> shows why.</p>
+        </div>
+      </section>
+
+      <section>
+        <h3>See it with \(d = 1\)</h3>
+        <div class="demo">
+          <svg id="regress" viewBox="0 0 360 300" role="img" aria-label="Scatter plot of position z_t against target v_t for random training draws at a chosen t, with the marginal velocity field v(z,t) drawn through the middle of the cloud"></svg>
+          <div class="demo-side">
+            <div class="demo-controls">
+              <label for="rg-t">\(t\) <input id="rg-t" type="range" min="0.05" max="0.95" step="0.01" value="0.5"><span class="tval" id="rg-tval">0.50</span></label>
+            </div>
+            <p>Each dot is one draw \((x, \epsilon)\) at this \(t\): horizontal is its position \(z_t\), vertical is its proxy target \(v_t = \epsilon - x\). Data is the two clusters from Boards 4–6.</p>
+            <p>Dots at the same \(z_t\) have different targets, because different curves pass through that point. The <span class="sym-z">purple curve</span> is \(v(z,t)\). It runs through the weighted middle of the dots at each \(z_t\), which is where least squares puts \(v_\theta\).</p>
+            <p class="readout" id="rg-read"></p>
+          </div>
+        </div>
+        <p>The readout's floor is the constant \(C\) at this \(t\): even the perfect field leaves this much error, because one function cannot match every curve through a point. The proxy loss never reaches 0.</p>
+      </section>
+
+      <section>
+        <h3>Minimizing it: stochastic gradient descent</h3>
+        <div class="prose">
+          <p>The expectation is never computed either. Each training step estimates it from a small random batch and nudges \(\theta\) downhill. With a training set \(x^{(1)}, \dots, x^{(N)}\) and batch size \(B\):</p>
+<pre class="code">repeat:
+  pick B training examples at random       →  x_1, …, x_B
+  draw a fresh ε_i ~ N(0, I) for each one
+  draw a fresh t_i ~ Uniform[0, 1] for each one
+  z_i      = a(t_i)·x_i  + b(t_i)·ε_i      # input   (linear: (1−t_i)x_i + t_i ε_i)
+  target_i = a′(t_i)·x_i + b′(t_i)·ε_i     # target  (linear: ε_i − x_i)
+  L̂(θ) = (1/B) Σ_i ‖ v_θ(z_i, t_i) − target_i ‖²
+  θ ← θ − η ∇_θ L̂(θ)                       # η: step size</pre>
+          <p>\(\hat L(\theta)\) averages \(B\) independent samples of the quantity inside \(\mathcal{L}_{\text{CFM}}\), so its gradient is an unbiased estimate of \(\nabla_\theta \mathcal{L}_{\text{CFM}}\). That is what stochastic gradient descent needs. In practice the update rule is usually a refinement such as Adam rather than the plain step shown. Each time a training example comes up again it gets new \(\epsilon\) and \(t\), so training sees it along many different curves.</p>
+        </div>
+      </section>
+
+      <details class="aside" id="aside-cfm">
+        <summary><span class="aside-title">Why the two losses differ by a constant</span><span class="aside-tag">aside</span></summary>
+        <div class="aside-body">
+          <div class="formal">
+            <p>Write \(v_\theta\) and \(v\) for their values at \((z_t, t)\). Add and subtract \(v\):
+            \[ \|v_\theta - v_t\|^2 = \|v_\theta - v\|^2 + 2\,\langle v_\theta - v,\; v - v_t\rangle + \|v - v_t\|^2. \]
+            Group the draws by where they land. Among draws landing at the same \((z, t)\), the factor \(v_\theta - v\) is a fixed vector, and the targets \(v_t\) average to \(v(z,t)\) with Board 4's weights, so \(v - v_t\) averages to zero. The middle term therefore vanishes in expectation, leaving
+            \[ \mathcal{L}_{\text{CFM}}(\theta) = \mathcal{L}_{\text{FM}}(\theta) + \mathbb{E}\,\|v(z_t,t) - v_t\|^2, \]
+            and the last term does not involve \(\theta\). Geometrically this is Pythagoras: the error splits into a part training can remove and an orthogonal part it cannot.</p>
+          </div>
+          <p>Lipman et al. prove this as Theorem 2: up to a constant independent of \(\theta\), the two losses are equal, so their gradients agree. They condition each curve on its data point and call the target \(u_t(x \mid x_1)\); for the curves used here it equals \(v_t\).</p>
+        </div>
+      </details>
+
+      <details class="aside">
+        <summary><span class="aside-title">A finite training set</span><span class="aside-tag">aside</span></summary>
+        <div class="aside-body">
+          <p>Sampling \(x\) from \(N\) stored examples replaces \(p_{\text{data}}\) by the uniform distribution on those examples. The exact minimizer is then the marginal field for that finite set, whose ODE can only reproduce training examples. That trained models still produce new samples relies on \(v_\theta\) not fitting that field perfectly, which is an active research question rather than something the original papers settle.</p>
+        </div>
+      </details>
+
+      <section>
+        <h3>Check yourself</h3>
+        <details class="q">
+          <summary>1. Which \(c \in \mathbb{R}\) minimizes \((c-1)^2 + (c-3)^2 + (c-8)^2\)?</summary>
+          <div class="ans"><p>The derivative is \(2(3c - 12)\), so \(c = 4\): the mean of 1, 3, 8.</p></div>
+        </details>
+        <details class="q">
+          <summary>2. Why can the proxy loss never reach 0, even for a perfect \(v_\theta\)?</summary>
+          <div class="ans"><p>Different curves pass through the same point with different velocities, and a function can only output one value there. The leftover is the constant \(C\), the spread of the dots around the purple curve.</p></div>
+        </details>
+        <details class="q">
+          <summary>3. If \(t\) were only ever drawn from \([0.5, 1]\), what would go wrong?</summary>
+          <div class="ans"><p>Nothing in the loss would constrain \(v_\theta\) for \(t &lt; 0.5\), so it would only learn \(v\) on half the time interval. The sampler has to run all the way to \(t = 0\).</p></div>
+        </details>
+      </section>
+
+      <section>
+        <h3>Sources for this board</h3>
+        <ol class="refs">
+          <li><span class="tag">FM and CFM</span> Lipman et al., ICLR 2023. <a href="https://arxiv.org/abs/2210.02747" target="_blank" rel="noopener">arXiv:2210.02747</a>. Section 3.2 and Theorem 2.</li>
+          <li><span class="tag">same objective</span> Liu, Gong, Liu, ICLR 2023. <a href="https://arxiv.org/abs/2209.03003" target="_blank" rel="noopener">arXiv:2209.03003</a>. Least squares onto \(X_1 - X_0\), the linear-schedule target in their time convention.</li>
+          <li><span class="tag">training loop</span> Lipman et al., “Flow Matching Guide and Code,” 2024. <a href="https://arxiv.org/abs/2412.06264" target="_blank" rel="noopener">arXiv:2412.06264</a>. Includes a short training loop of this shape.</li>
+          <li><span class="tag">optimizer</span> Kingma, Ba, “Adam: A Method for Stochastic Optimization,” ICLR 2015. <a href="https://arxiv.org/abs/1412.6980" target="_blank" rel="noopener">arXiv:1412.6980</a>.</li>
+        </ol>
+      </section>
+    </article>
+
   </main>
 
   <aside class="ledger" id="ledger" aria-label="Type ledger">
@@ -721,6 +832,18 @@ return y                          # approximately a sample from p_data</pre>
     <div class="entry" data-since="4">
       <div class="sig">\(v(z,t)\)<span class="ty">: ℝ^d × (0,1] → ℝ^d</span></div>
       <div class="say">The marginal velocity field: the weighted average, over \(x\), of the velocities of the curves through \((z,t)\), with weights \(\propto p_{\text{data}}(x)\,\varphi(\epsilon_{z,t}(x))\). Also written \(\mathbb{E}[v_t \mid z_t = z]\).</div>
+    </div>
+    <div class="entry" data-since="7">
+      <div class="sig">\(\theta\)<span class="ty">: ℝ^P</span></div>
+      <div class="say">Parameters: the adjustable numbers that pick one function \(v_\theta\) out of a family.</div>
+    </div>
+    <div class="entry" data-since="7">
+      <div class="sig">\(v_\theta\)<span class="ty">: ℝ^d × [0,1] → ℝ^d</span></div>
+      <div class="say">The learned approximation of \(v\). Same type as \(v\); used in place of \(v\) for generation.</div>
+    </div>
+    <div class="entry" data-since="7">
+      <div class="sig">\(\mathcal{L}_{\text{FM}},\ \mathcal{L}_{\text{CFM}}\)<span class="ty">: ℝ^P → [0, ∞)</span></div>
+      <div class="say">Ideal loss (against \(v\), not computable) and proxy loss (against \(v_t\), computable). They differ by a constant.</div>
     </div>
   </aside>
 </div>
@@ -1410,6 +1533,56 @@ const SCHEDULES = {
     const err = ends.reduce((s, z, i) => s + Math.abs(z - exactEnds[i]), 0) / N;
     read.textContent = `K = ${K}: ${K} evaluation${K === 1 ? '' : 's'} of v per sample, step size h = ${(1 / K).toFixed(3)}\n` +
       `average distance from the exact solution at t = 0: ${err.toFixed(3)}`;
+  }
+  slider.addEventListener('input', draw);
+  draw();
+})();
+// ---------- board 7: regression of v_t on z_t, d = 1 ----------
+(function () {
+  const svg = document.getElementById('regress');
+  if (!svg) return;
+  const el = svgEl(svg);
+  const r = makeRng(31);
+  const MU = [-1.8, 1.8], S = 0.5, S2 = S * S, N = 700;
+  const pairs = Array.from({ length: N }, () => ({ x: MU[r.rand() < 0.5 ? 0 : 1] + S * r.gauss(), e: r.gauss() }));
+  function vfield(z, t) {
+    const a = 1 - t, b = t, vk = a * a * S2 + b * b;
+    let num = 0, den = 0;
+    for (const m of MU) { const w = Math.exp(-((z - a * m) ** 2) / (2 * vk)); num += w * (m + (a * S2 / vk) * (z - a * m)); den += w; }
+    return (z - num / den) / t;
+  }
+  const L = 34, R = 346, T = 12, B = 268, ZMAX = 3.6, VMAX = 6.5;
+  const X = z => L + (R - L) * (z + ZMAX) / (2 * ZMAX), Y = v => T + (B - T) * (VMAX - v) / (2 * VMAX);
+  const lab = (x, y, s, anchor) => { el('text', { x, y, 'text-anchor': anchor || 'middle', 'font-size': 11, fill: 'var(--muted)', 'font-family': 'var(--f-mono)' }).textContent = s; };
+  el('line', { x1: L, x2: R, y1: Y(0), y2: Y(0), stroke: 'var(--rule)', 'stroke-width': 1 });
+  el('line', { x1: X(0), x2: X(0), y1: T, y2: B, stroke: 'var(--rule)', 'stroke-width': 1 });
+  lab(R, Y(0) + 14, 'z_t →', 'end'); lab(X(0) + 6, T + 10, 'target v_t ↑', 'start');
+  [-3, 3].forEach(z => lab(X(z), B + 14, String(z)));
+  [-5, 5].forEach(v => lab(L - 4, Y(v) + 4, String(v), 'end'));
+  const defs = el('defs', {});
+  const cp = el('clipPath', { id: 'reg-clip' }, defs);
+  el('rect', { x: L, y: T, width: R - L, height: B - T }, cp);
+  const gDots = el('g', { fill: 'var(--c-x)', opacity: 0.45, 'clip-path': 'url(#reg-clip)' });
+  const dots = pairs.map(() => el('circle', { r: 2 }, gDots));
+  const curve = el('path', { fill: 'none', stroke: 'var(--c-z)', 'stroke-width': 2.6, 'clip-path': 'url(#reg-clip)' });
+
+  const slider = document.getElementById('rg-t'), tval = document.getElementById('rg-tval'), read = document.getElementById('rg-read');
+  read.style.whiteSpace = 'pre-wrap';
+  function draw() {
+    const t = Number(slider.value);
+    tval.textContent = t.toFixed(2);
+    let sse = 0;
+    pairs.forEach((p, i) => {
+      const z = (1 - t) * p.x + t * p.e, v = p.e - p.x;
+      dots[i].setAttribute('cx', X(z)); dots[i].setAttribute('cy', Y(v));
+      sse += (vfield(z, t) - v) ** 2;
+    });
+    let d = '';
+    for (let k = 0; k <= 160; k++) { const z = -ZMAX + 2 * ZMAX * k / 160; d += (k ? 'L' : 'M') + X(z).toFixed(1) + ' ' + Y(vfield(z, t)).toFixed(1); }
+    curve.setAttribute('d', d);
+    read.textContent = `t = ${t.toFixed(2)}, ${N} draws\n` +
+      `average squared error of the purple curve: ${(sse / N).toFixed(2)}\n` +
+      `(≈ the floor C at this t: no function does better on average)`;
   }
   slider.addEventListener('input', draw);
   draw();
