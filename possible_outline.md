@@ -40,12 +40,9 @@ to give more framing for later.
 # Part 2: Marginal Velocity Field (Central Claim, not proven by artifact)
 
 * Marginal velocity field definition.
-  (Is this correct) For each (???, t) in `R^d \times [0, 1]`,
-  consider all the curves `z_t` passing through (???, t),
+  (Is this correct) For each (z, t) in `R^d \times [0, 1]`,
+  consider all the curves `z_t` passing through (z, t),
   and take the weighted average of their velocities `v_t`, weighted by the curve's probability.
-  Syntax mess here: the ??? seems to also be named `z_t` but just means a point there,
-  not the hacky "hidden parameterized by epsilon and x curve function `t -> z_t`".
-  I may be misunderstanding something but this is my typical frustration with ML notation inventors...
 
 * This marginal velocity field is exactly what we need for the earlier ODE goal.
   Give the claim more precisely, similar to what is in the whiteboard.
