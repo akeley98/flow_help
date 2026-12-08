@@ -347,7 +347,7 @@
       </div>
 
       <div class="hero-eq">
-        <div class="eq">\[ \frac{d}{dt}\,\class{sym-z}{y}(t) = v\big(\class{sym-z}{y}(t),\, \class{sym-t}{t}\big), \qquad \class{sym-z}{y}(1) = \class{sym-eps}{\epsilon} \sim \mathcal{N}(0, I_d) \quad\Longrightarrow\quad \class{sym-z}{y}(0) \text{ distributed like } p_{\text{data}} \]</div>
+        <div class="eq">\[ \begin{gathered} \frac{d}{dt}\,\class{sym-z}{y}(t) = v\big(\class{sym-z}{y}(t),\, \class{sym-t}{t}\big), \qquad \class{sym-z}{y}(1) = \class{sym-eps}{\epsilon} \sim \mathcal{N}(0, I_d) \\[4pt] \Longrightarrow\quad \class{sym-z}{y}(0) \text{ distributed like } p_{\text{data}} \end{gathered} \]</div>
         <p class="src-note">Find a field \(v\) so that following it backwards in time, from fresh noise at \(t = 1\) to \(t = 0\), produces new samples that look like data.</p>
       </div>
 
@@ -527,7 +527,7 @@
       </div>
 
       <div class="hero-eq">
-        <div class="eq">\[ \frac{d}{dt}\class{sym-z}{y}(t) = v\big(\class{sym-z}{y}(t), \class{sym-t}{t}\big), \quad \class{sym-z}{y}(1) \sim \mathcal{N}(0, I_d) \quad\Longrightarrow\quad \class{sym-z}{y}(t) \sim p_t \ \text{ for every } t \in [0,1] \]</div>
+        <div class="eq">\[ \begin{gathered} \frac{d}{dt}\class{sym-z}{y}(t) = v\big(\class{sym-z}{y}(t), \class{sym-t}{t}\big), \qquad \class{sym-z}{y}(1) \sim \mathcal{N}(0, I_d) \\[4pt] \Longrightarrow\quad \class{sym-z}{y}(t) \sim p_t \ \text{ for every } t \in [0,1] \end{gathered} \]</div>
         <p class="src-note">Here \(v\) is Board 4's marginal velocity field and \(p_t\) is Board 2's cloud at time \(t\). At \(t = 0\) this reads \(y(0) \sim p_{\text{data}}\): exactly Board 3's goal.</p>
       </div>
 
