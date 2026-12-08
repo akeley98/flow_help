@@ -1,1 +1,8 @@
 lec16_diffusion.pdf
+
+# Unix/emacs cruft
+*~
+\#*\#
+.\#*
+*.swp
+.DS_Store
