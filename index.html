@@ -925,6 +925,7 @@ return y                          # approximately a sample from p_data</pre>
 
       <section>
         <h3>Measured with this trainer (one run each: 3,000 steps, batch 128, \(K = 20\))</h3>
+        <p>Each percentage is the on-data score: of 300 samples generated with the trained network (the same 300 noise draws every time, Euler with \(K = 20\)), the share that land within 0.15 of some point drawn from the true data. It checks that samples land <em>on</em> the data, not that they are spread across it like the data: a model that put every sample into one of the 8 clusters would score 100%. Compare numbers within a row, not across rows, since the 0.15 threshold suits some shapes better than others.</p>
         <div class="tablewrap">
           <table class="types3">
             <thead><tr><th>Data</th><th>Untrained (≈ plain noise), width 64 / 16</th><th>Width 64</th><th>Width 16</th><th>Final loss, width 64 / 16</th></tr></thead>
