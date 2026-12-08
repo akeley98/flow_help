@@ -157,7 +157,7 @@
   details.aside .aside-body > * { min-width: 0; }
   .toc-note { color: var(--muted); }
   .prose { display: grid; gap: 10px; min-width: 0; }
-  #curves, #sched { width: 100%; max-width: 360px; height: auto; display: block; background: var(--bg); border-radius: 4px; }
+  #curves, #sched, #flow { width: 100%; max-width: 360px; height: auto; display: block; background: var(--bg); border-radius: 4px; }
   .demo-controls select { font: 0.85rem var(--f-body); padding: 4px 6px; border: 1px solid var(--rule); border-radius: 4px; background: var(--bg); color: var(--ink); }
   .demo-controls select:focus-visible, .demo-controls input:focus-visible, .btn:focus-visible { outline: 2px solid var(--c-z); outline-offset: 2px; }
 </style>
@@ -331,6 +331,103 @@
       </section>
     </article>
 
+    <!-- ============ BOARD 3 ============ -->
+    <article class="board" id="b3" data-n="3" data-label="3 · the goal">
+      <div>
+        <p class="eyebrow">Board 3 · Part 1: problem setup</p>
+        <h2>The goal: a velocity field that turns noise into data</h2>
+      </div>
+
+      <div class="hero-eq">
+        <div class="eq">\[ \frac{d}{dt}\,\class{sym-z}{y}(t) = v\big(\class{sym-z}{y}(t),\, \class{sym-t}{t}\big), \qquad \class{sym-z}{y}(1) = \class{sym-eps}{\epsilon} \sim \mathcal{N}(0, I_d) \quad\Longrightarrow\quad \class{sym-z}{y}(0) \text{ distributed like } p_{\text{data}} \]</div>
+        <p class="src-note">Find a field \(v\) so that following it backwards in time, from fresh noise at \(t = 1\) to \(t = 0\), produces new samples that look like data.</p>
+      </div>
+
+      <section>
+        <h3>Why a field, and not the curves from Board 2</h3>
+        <div class="prose">
+          <p>The curves of Board 2 are built from both ends: a data point \(x\) and a noise vector \(\epsilon\), chosen in advance. When generating, there is no \(x\) yet; producing one is the whole point. All we can start from is a noise vector.</p>
+          <p>So we need a rule that tells a point which way to move using only what it knows: <b>where it is</b> and <b>what time it is</b>. A rule of that kind is a time-dependent vector field, and following it is solving an ordinary differential equation (ODE).</p>
+        </div>
+      </section>
+
+      <section>
+        <h3>The objects, with types</h3>
+        <ul class="habits">
+          <li><b>\(v\)</b><span>\(\mathbb{R}^d \times [0,1] \to \mathbb{R}^d\): at each position \(y\) and time \(t\), a velocity. No subscript and no \(x\): unlike Board 2's \(v_t\), it does not belong to any one curve.</span></li>
+          <li><b>\(y\)</b><span>\([0,1] \to \mathbb{R}^d\): a solution curve of the ODE \(\frac{d}{dt}y(t) = v(y(t), t)\). If \(v\) is Lipschitz in its first argument, the value \(y(1)\) determines the whole curve (see the <a class="aside-link" href="#aside-unique">aside on uniqueness</a>). The letter \(y\) keeps it apart from Board 2's \(z_t\); the two kinds of curve are different.</span></li>
+          <li><b>Generation</b><span>Draw \(\epsilon \sim \mathcal{N}(0, I_d)\), set \(y(1) = \epsilon\), solve the ODE backwards to \(t = 0\), and output \(y(0)\). The only randomness is \(\epsilon\); after that everything is deterministic.</span></li>
+          <li><b>The goal</b><span>Choose \(v\) so that the outputs \(y(0)\), over many draws of \(\epsilon\), are distributed like \(p_{\text{data}}\). Part 2 makes this exact.</span></li>
+        </ul>
+      </section>
+
+      <details class="aside" id="aside-unique">
+        <summary><span class="aside-title">When is the solution curve unique?</span><span class="aside-tag">aside</span></summary>
+        <div class="aside-body">
+          <p><b>Short version:</b> for any field computed by a neural network, which covers every practical use of flow matching, solution curves are unique; the rest of this aside explains why, and nothing later depends on it.</p>
+          <div class="formal">
+            <p><b>The condition.</b> \(v\) is continuous, and Lipschitz in \(y\) with one constant \(L\) for all times: \(\|v(y,t) - v(y',t)\| \le L\,\|y - y'\|\) for all \(y, y' \in \mathbb{R}^d\) and \(t \in [0,1]\).</p>
+            <p><b>What it buys</b> (the Picard–Lindelöf theorem, global version). Through every point \((y, t)\) there is exactly one solution curve, and it exists on all of \([0,1]\). So generation, \(y(1) \mapsto y(0)\), is a well-defined map, and it is a bijection of \(\mathbb{R}^d\) with a continuous inverse.</p>
+          </div>
+          <div class="formal">
+            <p><b>What goes wrong without it.</b> Take \(d = 1\) and \(v(y) = 3\,|y|^{2/3}\), which is continuous but not Lipschitz at \(y = 0\). Through \(y = 0\) there is the constant solution \(y \equiv 0\), and also, for every \(c\), the curve that stays at 0 until time \(c\) and then follows \((t - c)^3\). A solution can sit still and leave whenever it likes. Any behaviour of that kind means two different solutions share a point, and by the theorem above that can only happen where the Lipschitz condition fails.</p>
+          </div>
+          <ul class="habits">
+            <li><b>The learned field</b><span>A neural network built from matrix multiplications and Lipschitz nonlinearities (ReLU, SiLU and the like) is Lipschitz in its input, with a finite constant for any fixed weights. So the field actually used for generation always has unique solutions.</span></li>
+            <li><b>The exact field</b><span>The ideal field that the network imitates is smooth for \(t &gt; 0\), but its Lipschitz constant can grow without bound as \(t \to 0\). The "straight to the mean" field in the demo is the simplest example: its constant is \(1/t\), and all of its solution curves meet at \(t = 0\). Lipman et al.'s guide states the conditions the theory assumes.</span></li>
+          </ul>
+        </div>
+      </details>
+
+      <section>
+        <h3>See it with \(d = 2\)</h3>
+        <div class="demo">
+          <svg id="flow" viewBox="0 0 360 360" role="img" aria-label="Noise points flowing under a chosen velocity field from t equals 1 to t equals 0, with the data distribution shown for comparison"></svg>
+          <div class="demo-side">
+            <div class="demo-controls">
+              <label for="f-field">field
+                <select id="f-field">
+                  <option value="good" selected>a field that works</option>
+                  <option value="zero">zero field: v = 0</option>
+                  <option value="mean">straight to the data mean</option>
+                </select>
+              </label>
+              <label for="f-s">progress <input id="f-s" type="range" min="0" max="1" step="0.005" value="0"><span class="tval" id="f-tval">t = 1.00</span></label>
+              <div class="btnrow">
+                <button class="btn" id="f-play" type="button">Play</button>
+              </div>
+              <label for="f-arrows"><input id="f-arrows" type="checkbox" checked> show the field (arrows point the way generation moves)</label>
+              <label for="f-trails"><input id="f-trails" type="checkbox" checked> show paths</label>
+            </div>
+            <p><span class="sym-x">●</span> data samples, for comparison only; the flow never sees them. <span class="sym-z">●</span> 300 noise draws, moved by the field as \(t\) goes from 1 down to 0.</p>
+            <p class="readout" id="f-read"></p>
+          </div>
+        </div>
+        <p>The working field here is computed exactly for this toy data. Parts 2 and 3 show what that field is and how to learn it when it cannot be computed. The other two choices show that the goal is not automatic: the zero field leaves noise as noise, and a field that heads straight for the average lands every sample on one point between the clusters.</p>
+      </section>
+
+      <section>
+        <h3>Check yourself</h3>
+        <details class="q">
+          <summary>1. With \(v \equiv 0\), what is \(y(0)\)?</summary>
+          <div class="ans"><p>\(y(0) = y(1) = \epsilon\). Nothing moves, so the "generated samples" are just the noise.</p></div>
+        </details>
+        <details class="q">
+          <summary>2. Why can't generation use Board 2's velocity \(v_t = a_t' x + b_t' \epsilon\) directly?</summary>
+          <div class="ans"><p>It needs \(x\), the data point at the other end of the curve. At generation time there is no \(x\): producing one is the goal.</p></div>
+        </details>
+      </section>
+
+      <section>
+        <h3>Sources for this board</h3>
+        <ol class="refs">
+          <li><span class="tag">framing</span> Lipman et al., ICLR 2023. <a href="https://arxiv.org/abs/2210.02747" target="_blank" rel="noopener">arXiv:2210.02747</a>. Section 2: a time-dependent vector field defines a flow that reshapes a simple density into a complicated one.</li>
+          <li><span class="tag">ODE models</span> Chen, Rubanova, Bettencourt, Duvenaud, “Neural Ordinary Differential Equations,” NeurIPS 2018. <a href="https://arxiv.org/abs/1806.07366" target="_blank" rel="noopener">arXiv:1806.07366</a>. Continuous normalizing flows, the setting flow matching trains.</li>
+          <li><span class="tag">same goal</span> Liu, Gong, Liu, ICLR 2023. <a href="https://arxiv.org/abs/2209.03003" target="_blank" rel="noopener">arXiv:2209.03003</a>.</li>
+        </ol>
+      </section>
+    </article>
+
   </main>
 
   <aside class="ledger" id="ledger" aria-label="Type ledger">
@@ -376,6 +473,14 @@
     <div class="entry" data-since="2">
       <div class="sig">\(p_t\)<span class="ty">: distribution on ℝ^d</span></div>
       <div class="say">Distribution of \(z_t\) over random pairs. \(p_0 = p_{\text{data}},\ p_1 = \mathcal{N}(0, I_d)\).</div>
+    </div>
+    <div class="entry" data-since="3">
+      <div class="sig">\(v\)<span class="ty">: ℝ^d × [0,1] → ℝ^d</span></div>
+      <div class="say">A time-dependent velocity field: a velocity at every position and time. Not tied to any one pair \((x, \epsilon)\).</div>
+    </div>
+    <div class="entry" data-since="3">
+      <div class="sig">\(\class{sym-z}{y}\)<span class="ty">: [0,1] → ℝ^d</span></div>
+      <div class="say">A solution curve of \(\frac{d}{dt}y(t) = v(y(t), t)\). Started at \(y(1) = \epsilon\); its end \(y(0)\) is a generated sample.</div>
     </div>
   </aside>
 </div>
@@ -562,5 +667,133 @@ const SCHEDULES = {
   }
   document.querySelectorAll('input[name=sched]').forEach(r => r.addEventListener('change', () => draw(r.value)));
   draw('lin');
+})();
+
+// ---------- board 3: flowing noise with a chosen field, d = 2 ----------
+(function () {
+  const svg = document.getElementById('flow');
+  if (!svg) return;
+  const el = svgEl(svg);
+  // toy data: the three clusters from board 2
+  const MU = [[-2.3, 2.1], [2.3, 2.1], [0, -2.7]], S2 = 0.35 * 0.35;
+  const MEAN = [0, (2.1 + 2.1 - 2.7) / 3];
+  // exact marginal field for an equal-weight isotropic Gaussian mixture, linear schedule
+  function goodField(y0, y1, t) {
+    const a = 1 - t, b = t, vk = a * a * S2 + b * b, k = a * S2 / vk;
+    let w = 0, ex0 = 0, ex1 = 0;
+    for (const m of MU) {
+      const d0 = y0 - a * m[0], d1 = y1 - a * m[1];
+      const r = Math.exp(-(d0 * d0 + d1 * d1) / (2 * vk));
+      w += r; ex0 += r * (m[0] + k * d0); ex1 += r * (m[1] + k * d1);
+    }
+    if (w === 0) return [0, 0];
+    ex0 /= w; ex1 /= w;
+    return [(y0 - ex0) / t, (y1 - ex1) / t];
+  }
+  const FIELDS = {
+    good: (y0, y1, t) => goodField(y0, y1, Math.max(t, 1e-3)),
+    zero: () => [0, 0],
+    mean: (y0, y1, t) => { const tt = Math.max(t, 1e-3); return [(y0 - MEAN[0]) / tt, (y1 - MEAN[1]) / tt]; }
+  };
+
+  const r = makeRng(31);
+  const G = 300, STEPS = 200;
+  const starts = Array.from({ length: G }, () => [r.gauss(), r.gauss()]);
+  const dataPts = Array.from({ length: 300 }, () => { const m = MU[Math.floor(3 * r.rand())]; return [m[0] + 0.35 * r.gauss(), m[1] + 0.35 * r.gauss()]; });
+
+  // trajectories[name][i] = Float64Array of (y0, y1) at steps k = 0..STEPS, i.e. t = 1 − k/STEPS
+  const cache = {};
+  function solve(name) {
+    if (cache[name]) return cache[name];
+    const f = FIELDS[name], h = -1 / STEPS;
+    cache[name] = starts.map(([u, w]) => {
+      const out = new Float64Array(2 * (STEPS + 1));
+      let y0 = u, y1 = w; out[0] = y0; out[1] = y1;
+      for (let k = 0; k < STEPS; k++) {
+        const t = 1 + k * h;
+        const k1 = f(y0, y1, t), k2 = f(y0 + h / 2 * k1[0], y1 + h / 2 * k1[1], t + h / 2);
+        const k3 = f(y0 + h / 2 * k2[0], y1 + h / 2 * k2[1], t + h / 2), k4 = f(y0 + h * k3[0], y1 + h * k3[1], t + h);
+        y0 += h / 6 * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]);
+        y1 += h / 6 * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1]);
+        out[2 * k + 2] = y0; out[2 * k + 3] = y1;
+      }
+      return out;
+    });
+    return cache[name];
+  }
+
+  const S = 38, C = 180;
+  const px = (a, b) => [C + S * a, C - S * b];
+  el('line', { x1: 8, y1: C, x2: 352, y2: C, stroke: 'var(--rule)', 'stroke-width': 1 });
+  el('line', { x1: C, y1: 8, x2: C, y2: 352, stroke: 'var(--rule)', 'stroke-width': 1 });
+  const gData = el('g', { fill: 'var(--c-x)', opacity: 0.35 });
+  dataPts.forEach(p => { const q = px(p[0], p[1]); el('circle', { cx: q[0], cy: q[1], r: 2.2 }, gData); });
+  const gArrows = el('g', { stroke: 'var(--muted)', fill: 'var(--muted)', opacity: 0.65 });
+  const gTrails = el('g', { fill: 'none', stroke: 'var(--c-z)', 'stroke-width': 0.8, opacity: 0.25 });
+  const trails = starts.map(() => el('path', {}, gTrails));
+  const gPts = el('g', { fill: 'var(--c-z)' });
+  const dots = starts.map(() => el('circle', { r: 2.4 }, gPts));
+
+  const fieldSel = document.getElementById('f-field'), slider = document.getElementById('f-s'), tval = document.getElementById('f-tval');
+  const arrowsBox = document.getElementById('f-arrows'), trailsBox = document.getElementById('f-trails'), read = document.getElementById('f-read');
+  const play = document.getElementById('f-play');
+  read.style.whiteSpace = 'pre';
+  read.style.overflowX = 'auto';
+
+  function nearCluster(p) { return MU.some(m => Math.hypot(p[0] - m[0], p[1] - m[1]) < 1); }
+  function draw() {
+    const name = fieldSel.value, traj = solve(name), f = FIELDS[name];
+    const s = Number(slider.value), k = Math.round(s * STEPS), t = 1 - k / STEPS;
+    tval.textContent = 't = ' + t.toFixed(2);
+    gTrails.style.display = trailsBox.checked ? '' : 'none';
+    traj.forEach((p, i) => {
+      const q = px(p[2 * k], p[2 * k + 1]);
+      dots[i].setAttribute('cx', q[0].toFixed(1)); dots[i].setAttribute('cy', q[1].toFixed(1));
+      if (trailsBox.checked) {
+        let d = '';
+        for (let j = 0; j <= k; j += 4) { const w = px(p[2 * j], p[2 * j + 1]); d += (j ? 'L' : 'M') + w[0].toFixed(1) + ' ' + w[1].toFixed(1); }
+        trails[i].setAttribute('d', d);
+      }
+    });
+    while (gArrows.firstChild) gArrows.removeChild(gArrows.firstChild);
+    if (arrowsBox.checked && name !== 'zero' && t > 0.02) {
+      const N = 13;
+      for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+        const a = -4.2 + 8.4 * (i + 0.5) / N, b = -4.2 + 8.4 * (j + 0.5) / N;
+        const v = f(a, b, t), m = Math.hypot(v[0], v[1]); if (m < 1e-6) continue;
+        const len = Math.min(13, 3 + 2.5 * m), ux = -v[0] / m, uy = v[1] / m;   // −v, screen y flipped
+        const [x0, y0] = px(a, b), x1 = x0 + ux * len, y1 = y0 + uy * len;
+        el('line', { x1: x0, y1: y0, x2: x1, y2: y1, 'stroke-width': 1.1 }, gArrows);
+        el('path', { d: `M${x1} ${y1} L${x1 - 4 * ux - 2.5 * uy} ${y1 - 4 * uy + 2.5 * ux} L${x1 - 4 * ux + 2.5 * uy} ${y1 - 4 * uy - 2.5 * ux} Z`, stroke: 'none' }, gArrows);
+      }
+    }
+    const ends = traj.map(p => [p[2 * STEPS], p[2 * STEPS + 1]]);
+    const frac = ends.filter(nearCluster).length / G;
+    read.textContent = `t = ${t.toFixed(2)}  (generation runs from t = 1 to t = 0)\n` +
+      `at t = 0, this field puts ${(100 * frac).toFixed(0)}% of samples within 1.0 of a cluster centre`;
+  }
+
+  let anim = null;
+  function stop() { if (anim) cancelAnimationFrame(anim); anim = null; play.textContent = 'Play'; }
+  play.addEventListener('click', () => {
+    if (anim) { stop(); return; }
+    if (Number(slider.value) >= 1) slider.value = 0;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduce) { slider.value = 1; draw(); return; }
+    play.textContent = 'Pause';
+    let last = performance.now();
+    const tick = now => {
+      const s = Math.min(1, Number(slider.value) + (now - last) / 4000);
+      last = now; slider.value = s; draw();
+      if (s >= 1) { stop(); return; }
+      anim = requestAnimationFrame(tick);
+    };
+    anim = requestAnimationFrame(tick);
+  });
+  slider.addEventListener('input', () => { stop(); draw(); });
+  fieldSel.addEventListener('change', draw);
+  arrowsBox.addEventListener('change', draw);
+  trailsBox.addEventListener('change', draw);
+  draw();
 })();
 </script>
